@@ -1,0 +1,124 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..7b1dbcb 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,10 +1,13 @@
+-"""Configuration loader and validator package."""
++""Configuration loader and validator package."""
+ 
+-from src.errors import ConfigError, ValidationError
++from src.audit import AuditLogger
++from src.errors import AuditError, ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
++    "AuditError",
++    "AuditLogger",
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
+diff --git a/src/audit.py b/src/audit.py
+new file mode 100644
+index 0000000..e301736
+--- /dev/null
++++ b/src/audit.py
+@@ -0,0 +1,74 @@
++""Stateful audit logging and change history tracking for configuration records."""
++
++import json
++from datetime import datetime
++from pathlib import Path
++from typing import Any, Dict, List, Optional, Union
++
++from src.errors import AuditError
++
++PathLike = Union[str, Path]
++
++
++class AuditLogger:
++    ""Tracks and persists configuration audit trails and change history."""
++
++    def __init__(self) -> None:
++        self._history: List[Dict[str, Any]] = []
++
++    def record_change(
++        self,
++        record_id: str,
++        old_record: Optional[Dict[str, Any]],
++        new_record: Optional[Dict[str, Any]],
++        action: str,
++        actor: Optional[str] = None,
++    ) -> Dict[str, Any]:
++        entry = {
++            "timestamp": datetime.utcnow().isoformat(),
++            "record_id": record_id,
++            "action": action.upper(),
++            "actor": actor,
++            "old_values": old_record,
++            "new_values": new_record,
++        }
++        self._history.append(entry)
++        return entry
++
++    def get_history(
++        self,
++        record_id: Optional[str] = None,
++        action: Optional[str] = None,
++        actor: Optional[str] = None,
++    ) -> List[Dict[str, Any]]:
++        result = self._history
++        if record_id is not None:
++            result = [e for e in result if e["record_id"] == record_id]
++        if action is not None:
++            result = [e for e in result if e["action"] == action.upper()]
++        if actor is not None:
++            result = [e for e in result if e["actor"] == actor]
++        return list(result)
++
++    def export_audit_log(self, path: PathLike) -> None:
++        file_path = Path(path)
++        try:
++            file_path.write_text(json.dumps(self._history, indent=2), encoding="utf-8")
++        except OSError as exc:
++            raise AuditError(f"Failed to export audit log to '{file_path}': {exc}") from exc
++
++    def import_audit_log(self, path: PathLike) -> None:
++        file_path = Path(path)
++        if not file_path.is_file():
++            raise AuditError(f"Audit log file not found: {file_path}")
++        try:
++            raw = file_path.read_text(encoding="utf-8")
++            data = json.loads(raw)
++            if not isinstance(data, list):
++                raise AuditError(f"Audit log '{file_path}' must contain a list of entries.")
++            self._history = data
++        except (OSError, json.JSONDecodeError) as exc:
++            raise AuditError(f"Failed to import audit log from '{file_path}': {exc}") from exc
++
++    def clear(self) -> None:
++        self._history.clear()
+diff --git a/src/errors.py b/src/errors.py
+index 32fae1f..f0bca66 100644
+--- a/src/errors.py
++++ b/src/errors.py
+@@ -1,12 +1,16 @@
+-"""Custom exceptions for configuration loading and validation."""
++""Custom exceptions for configuration loading and validation."""
+ 
+ 
+ class ConfigError(Exception):
+-    """Raised when reading or parsing a configuration file fails."""
++    ""Raised when reading or parsing a configuration file fails."""
++
++
++class AuditError(ConfigError):
++    ""Raised when audit logging operations fail."""
+ 
+ 
+ class ValidationError(ValueError):
+-    """Raised when a configuration record violates a schema rule."""
++    ""Raised when a configuration record violates a schema rule."""
+ 
+     def __init__(self, field: str, message: str) -> None:
+         self.field = field

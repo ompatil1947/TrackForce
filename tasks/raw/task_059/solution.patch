@@ -1,0 +1,57 @@
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..b4dc5bf 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,8 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++import csv
++io_module = __import__("io")
++
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -60,3 +63,43 @@ def format_receipt(
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")
+     return "\n".join(lines)
++
++
++def export_receipt_csv(
++    cart: ShoppingCart,
++    tax_rate: float = 0.0,
++    discount_percent: float = 0.0,
++) -> str:
++    """Export cart receipt as a CSV formatted string including items and summary rows."""
++    if tax_rate < 0:
++        raise CartError("tax_rate cannot be negative.")
++    if not (0 <= discount_percent <= 100):
++        raise CartError("discount_percent must be between 0 and 100.")
++
++    output = io_module.StringIO()
++    writer = csv.writer(output)
++    writer.writerow(["sku", "name", "unit_price", "quantity", "line_total"])
++
++    for item in cart.items():
++        writer.writerow([
++            item.product.sku,
++            item.product.name,
++            f"{item.product.unit_price:.2f}",
++            item.quantity,
++            f"{item.line_total:.2f}",
++        ])
++
++    sub = cart.subtotal()
++    discounted = apply_discount(sub, discount_percent)
++    tax = calculate_tax(discounted, tax_rate)
++    total = round(discounted + tax, 2)
++
++    writer.writerow([])
++    writer.writerow(["SUBTOTAL", "", "", "", f"{sub:.2f}"])
++    if discount_percent > 0:
++        writer.writerow(["DISCOUNT", f"{discount_percent:.1f}%", "", "", f"-{sub - discounted:.2f}"])
++    if tax_rate > 0:
++        writer.writerow(["TAX", f"{tax_rate * 100:.1f}%", "", "", f"{tax:.2f}"])
++    writer.writerow(["TOTAL", "", "", "", f"{total:.2f}"])
++
++    return output.getvalue()

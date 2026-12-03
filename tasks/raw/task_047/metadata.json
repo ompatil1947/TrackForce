@@ -1,0 +1,14 @@
+{
+  "task_id": "task_047",
+  "repo": "config_parser",
+  "repo_version": "af81a05d885d33adbb595e67534c39c76bfb0b6ec9bce966e96295f24cba0694",
+  "difficulty": "medium",
+  "seed": 5,
+  "generator_model": "gemini-3.5-flash-lite",
+  "required_functions": [
+    "annotate_record",
+    "annotate_records",
+    "load_and_tag_config"
+  ],
+  "test_file_target": "tests/test_feature.py"
+}

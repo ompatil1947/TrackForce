@@ -1,0 +1,117 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..002bc9e 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,7 +1,8 @@
+-"""Configuration loader and validator package."""
++""Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
++from src.query import ConfigQuery, query_records
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+@@ -11,6 +12,8 @@ __all__ = [
+     "load_config",
+     "load_csv",
+     "load_json",
++    "ConfigQuery",
++    "query_records",
+     "validate_record",
+     "validate_records",
+ ]
+diff --git a/src/query.py b/src/query.py
+new file mode 100644
+index 0000000..ffd18c3
+--- /dev/null
++++ b/src/query.py
+@@ -0,0 +1,88 @@
++""Configuration query and filtering engine."""
++
++from typing import Any, Callable, Dict, Iterable, List, Optional, Union
++from src.errors import ConfigError
++
++
++class ConfigQuery:
++    ""Fluent query builder and execution engine for configuration records."""
++
++    def __init__(self, records: Union[Dict[str, Any], Iterable[Dict[str, Any]]]) -> None:
++        if isinstance(records, dict):
++            self._records = [dict(records)]
++        elif isinstance(records, Iterable):
++            self._records = [dict(r) for r in records if isinstance(r, dict)]
++        else:
++            raise ConfigError("ConfigQuery requires a dictionary or an iterable of dictionaries.")
++
++    def filter_by(self, **criteria: Any) -> 'ConfigQuery':
++        filtered = []
++        for record in self._records:
++            match = True
++            for key, val in criteria.items():
++                if record.get(key) != val:
++                    match = False
++                    break
++            if match:
++                filtered.append(record)
++        return ConfigQuery(filtered)
++
++    def filter_expr(self, predicate: Callable[[Dict[str, Any]], bool]) -> 'ConfigQuery':
++        filtered = [r for r in self._records if predicate(r)]
++        return ConfigQuery(filtered)
++
++    def sort_by(self, field: str, descending: bool = False) -> 'ConfigQuery':
++        def sort_key(r: Dict[str, Any]):
++            val = r.get(field)
++            # Put None values last or first consistently
++            return (val is None, val)
++        
++        sorted_records = sorted(self._records, key=sort_key, reverse=descending)
++        return ConfigQuery(sorted_records)
++
++    def limit(self, count: int) -> 'ConfigQuery':
++        return ConfigQuery(self._records[:count])
++
++    def offset(self, start: int) -> 'ConfigQuery':
++        return ConfigQuery(self._records[start:])
++
++    def select(self, *fields: str) -> 'ConfigQuery':
++        projected = []
++        for record in self._records:
++            projected.append({f: record[f] for f in fields if f in record})
++        return ConfigQuery(projected)
++
++    def all(self) -> List[Dict[str, Any]]:
++        return list(self._records)
++
++    def first(self) -> Optional[Dict[str, Any]]:
++        return self._records[0] if self._records else None
++
++    def aggregate(self, field: str, func: str) -> Any:
++        values = [r[field] for r in self._records if field in r and r[field] is not None]
++        if not values:
++            if func == "count":
++                return 0
++            raise ConfigError(f"Cannot aggregate empty field '{field}'.")
++
++        fn = func.lower()
++        if fn == "count":
++            return len(values)
++        if fn == "sum":
++            return sum(values)
++        if fn == "min":
++            return min(values)
++        if fn == "max":
++            return max(values)
++        if fn == "avg":
++            return sum(values) / len(values)
++        
++        raise ConfigError(f"Unsupported aggregation function '{func}'.")
++
++
++def query_records(
++    records: Union[Dict[str, Any], Iterable[Dict[str, Any]]],
++    **criteria: Any,
++) -> List[Dict[str, Any]]:
++    ""Convenience function to query and filter records matching criteria."""
++    return ConfigQuery(records).filter_by(**criteria).all()

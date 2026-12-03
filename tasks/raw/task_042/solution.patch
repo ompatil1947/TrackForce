@@ -1,0 +1,190 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index 6b31ad5..f8a5290 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,15 +2,28 @@
+ 
+ from src.cart import ShoppingCart
+ from src.models import CartError, CartItem, Product
+-from src.pricing import apply_discount, calculate_tax, calculate_total, format_receipt
++from src.pricing import (
++    ProductBundle,
++    apply_discount,
++    calculate_bundle_savings,
++    calculate_tax,
++    calculate_total,
++    calculate_total_with_bundles,
++    format_receipt,
++    format_receipt_with_bundles,
++)
+ 
+ __all__ = [
+     "CartError",
+     "CartItem",
+     "Product",
+     "ShoppingCart",
++    "ProductBundle",
+     "apply_discount",
+     "calculate_tax",
+     "calculate_total",
++    "calculate_bundle_savings",
++    "calculate_total_with_bundles",
+     "format_receipt",
++    "format_receipt_with_bundles",
+ ]
+diff --git a/src/models.py b/src/models.py
+index e97b657..ff394f1 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -1,6 +1,7 @@
+ """Data models and exceptions for the shopping cart."""
+ 
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
++from typing import List
+ 
+ 
+ class CartError(ValueError):
+@@ -39,3 +40,26 @@ class CartItem:
+     def line_total(self) -> float:
+         """Return the rounded subtotal for this line item."""
+         return round(self.product.unit_price * self.quantity, 2)
++
++
++@dataclass(frozen=True)
++class ProductBundle:
++    """Represents a promotional bundle of required SKUs with a discounted price."""
++
++    bundle_id: str
++    name: str
++    required_skus: List[str]
++    bundle_price: float
++
++    def __post_init__(self) -> None:
++        if not self.bundle_id or not self.bundle_id.strip():
++            raise CartError("Bundle ID must be a non-empty string.")
++        if not self.name or not self.name.strip():
++            raise CartError("Bundle name must be a non-empty string.")
++        if not self.required_skus:
++            raise CartError("Bundle required_skus cannot be empty.")
++        for sku in self.required_skus:
++            if not sku or not sku.strip():
++                raise CartError("Bundle required SKUs must be non-empty strings.")
++        if self.bundle_price < 0:
++            raise CartError("Bundle price cannot be negative.")
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..ec5bc6f 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,7 +1,8 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import List
+ from src.cart import ShoppingCart
+-from src.models import CartError
++from src.models import CartError, ProductBundle
+ 
+ 
+ def apply_discount(amount: float, discount_percent: float) -> float:
+@@ -22,6 +23,41 @@ def calculate_tax(amount: float, tax_rate: float) -> float:
+     return round(amount * tax_rate, 2)
+ 
+ 
++def calculate_bundle_savings(cart: ShoppingCart, bundles: List[ProductBundle]) -> float:
++    """Calculate total bundle savings for matching items in the cart."""
++    if cart.is_empty() or not bundles:
++        return 0.0
++    
++    # Map SKU to available quantity
++    available_qtys = {item.product.sku: item.quantity for item in cart.items()}
++    total_savings = 0.0
++
++    for bundle in bundles:
++        # Check how many times this bundle can be formed
++        possible_times = []
++        can_form = True
++        for sku in bundle.required_skus:
++            if available_qtys.get(sku, 0) <= 0:
++                can_form = False
++                break
++            possible_times.append(available_qtys[sku])
++        
++        if can_form and possible_times:
++            times = min(possible_times)
++            # Calculate component sum for one instance of the bundle
++            component_sum = sum(
++                cart.get_item(sku).product.unit_price for sku in bundle.required_skus
++            )
++            if component_sum > bundle.bundle_price:
++                savings_per_bundle = component_sum - bundle.bundle_price
++                total_savings += savings_per_bundle * times
++                # Consume quantities
++                for sku in bundle.required_skus:
++                    available_qtys[sku] -= times
++
++    return round(total_savings, 2)
++
++
+ def calculate_total(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+@@ -34,6 +70,21 @@ def calculate_total(
+     return round(discounted + tax, 2)
+ 
+ 
++def calculate_total_with_bundles(
++    cart: ShoppingCart,
++    bundles: List[ProductBundle],
++    tax_rate: float = 0.0,
++    discount_percent: float = 0.0,
++) -> float:
++    """Compute final cart total after bundle discounts, percentage discount, and tax."""
++    sub = cart.subtotal()
++    savings = calculate_bundle_savings(cart, bundles)
++    adjusted_sub = max(0.0, round(sub - savings, 2))
++    discounted = apply_discount(adjusted_sub, discount_percent)
++    tax = calculate_tax(discounted, tax_rate)
++    return round(discounted + tax, 2)
++
++
+ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+@@ -60,3 +111,37 @@ def format_receipt(
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")
+     return "\n".join(lines)
++
++
++def format_receipt_with_bundles(
++    cart: ShoppingCart,
++    bundles: List[ProductBundle],
++    tax_rate: float = 0.0,
++    discount_percent: float = 0.0,
++) -> str:
++    """Format receipt incorporating promotional bundle savings."""
++    lines = ["=== RECEIPT ==="]
++    if cart.is_empty():
++        lines.append("(empty cart)")
++    else:
++        for item in cart.items():
++            lines.append(
++                f"{item.product.name} ({item.product.sku}) x{item.quantity} @ "
++                f"${item.product.unit_price:.2f} = ${item.line_total:.2f}"
++            )
++    sub = cart.subtotal()
++    savings = calculate_bundle_savings(cart, bundles)
++    adjusted_sub = max(0.0, round(sub - savings, 2))
++    discounted = apply_discount(adjusted_sub, discount_percent)
++    tax = calculate_tax(discounted, tax_rate)
++    total = round(discounted + tax, 2)
++
++    lines.append(f"Subtotal: ${sub:.2f}")
++    if savings > 0:
++        lines.append(f"Bundle Savings: -${savings:.2f}")
++    if discount_percent > 0:
++        lines.append(f"Discount ({discount_percent:.1f}%): -${adjusted_sub - discounted:.2f}")
++    if tax_rate > 0:
++        lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
++    lines.append(f"Total: ${total:.2f}")
++    return "\n".join(lines)

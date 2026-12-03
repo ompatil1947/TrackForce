@@ -1,0 +1,39 @@
+{
+  "task_id": "task_002",
+  "repo": "todo_cli",
+  "difficulty": "medium",
+  "ok": false,
+  "stage": "new_tests_pass_early",
+  "reason": "2 new test(s) passed without solution.patch",
+  "checks": {
+    "repo_version": {
+      "ok": true,
+      "hash": "5510407439088f551310afd75b31f34ffadf9e386c847990f7087bb810fc11b4"
+    },
+    "old_tests": {
+      "ok": true,
+      "passed": 10,
+      "failed": 0,
+      "errors": 0,
+      "returncode": 0,
+      "failed_tests": []
+    },
+    "new_tests_fail_early": {
+      "ok": false,
+      "new_tests": {
+        "ok": false,
+        "passed": 2,
+        "failed": 3,
+        "errors": 0,
+        "returncode": 1,
+        "failed_tests": [
+          "tests.test_feature::test_cli_reopen_command",
+          "tests.test_feature::test_cli_reopen_nonexistent_task",
+          "tests.test_feature::test_cli_help_includes_reopen"
+        ]
+      }
+    }
+  },
+  "duration_s": 0.768,
+  "timestamp": "2026-12-03T14:42:39.994450+00:00"
+}

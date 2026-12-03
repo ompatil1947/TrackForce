@@ -1,0 +1,84 @@
+diff --git a/src/loader.py b/src/loader.py
+index 8f7cbf9..904d8e4 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -1,4 +1,4 @@
+-"""Load configuration records from JSON and CSV files."""
++"""Load configuration records from JSON and CSV files with enhanced utility support."""
+ 
+ import csv
+ import json
+@@ -57,3 +57,12 @@ def load_config(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     if suffix == ".csv":
+         return load_csv(file_path)
+     raise ConfigError(f"Unsupported config format '{suffix}'. Expected .json or .csv.")
++
++
++def save_config(path: PathLike, data: Union[Dict[str, Any], List[Dict[str, Any]]]) -> None:
++    """Save configuration dictionary or list of dictionaries to a JSON file."""
++    file_path = Path(path)
++    try:
++        file_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
++    except OSError as exc:
++        raise ConfigError(f"Failed to write configuration file '{file_path}': {exc}") from exc
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..7a9e593 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -1,4 +1,4 @@
+-"""Schema validation and type coercion for configuration records."""
++"""Schema validation, type coercion, and configuration diffing/patching."""
+ 
+ from dataclasses import dataclass
+ from typing import Any, Dict, Iterable, List, Optional, Sequence, Type
+@@ -115,3 +115,50 @@ def validate_records(
+ ) -> List[Dict[str, Any]]:
+     """Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def patch_record(record: Dict[str, Any], patch: Dict[str, Any]) -> Dict[str, Any]:
++    """Apply a patch dictionary to a base record, returning a new updated record."""
++    if not isinstance(record, dict) or not isinstance(patch, dict):
++        raise ValidationError("<record>", "Both record and patch must be dictionaries.")
++    updated = dict(record)
++    updated.update(patch)
++    return updated
++
++
++def diff_records(
++    base_records: Iterable[Dict[str, Any]],
++    target_records: Iterable[Dict[str, Any]],
++    key_field: Optional[str] = None,
++) -> List[Dict[str, Any]]:
++    """Compare two sequences of configuration records and return a list of diffs."""
++    if not isinstance(base_records, Iterable) or not isinstance(target_records, Iterable):
++        raise ValidationError("<records>", "Base and target records must be iterables.")
++
++    base_list = list(base_records)
++    target_list = list(target_records)
++    diffs: List[Dict[str, Any]] = []
++
++    if key_field is not None:
++        base_map = {str(r.get(key_field)): r for r in base_list if isinstance(r, dict) and key_field in r}
++        target_map = {str(r.get(key_field)): r for r in target_list if isinstance(r, dict) and key_field in r}
++
++        all_keys = sorted(set(base_map.keys()) | set(target_map.keys()))
++        for k in all_keys:
++            if k not in base_map:
++                diffs.append({"type": "added", key_field: k, "record": target_map[k]})
++            elif k not in target_map:
++                diffs.append({"type": "removed", key_field: k, "record": base_map[k]})
++            elif base_map[k] != target_map[k]:
++                diffs.append({"type": "modified", key_field: k, "base": base_map[k], "target": target_map[k]})
++    else:
++        max_len = max(len(base_list), len(target_list))
++        for i in range(max_len):
++            if i >= len(base_list):
++                diffs.append({"type": "added", "index": i, "record": target_list[i]})
++            elif i >= len(target_list):
++                diffs.append({"type": "removed", "index": i, "record": base_list[i]})
++            elif base_list[i] != target_list[i]:
++                diffs.append({"type": "modified", "index": i, "base": base_list[i], "target": target_list[i]})
++
++    return diffs

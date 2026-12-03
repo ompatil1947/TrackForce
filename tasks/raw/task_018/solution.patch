@@ -1,0 +1,91 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index 6b31ad5..2041374 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,7 +2,7 @@
+ 
+ from src.cart import ShoppingCart
+ from src.models import CartError, CartItem, Product
+-from src.pricing import apply_discount, calculate_tax, calculate_total, format_receipt
++from src.pricing import apply_discount, calculate_tax, calculate_total, format_receipt, summarize_filtered_subtotal
+ 
+ __all__ = [
+     "CartError",
+@@ -13,4 +13,5 @@ __all__ = [
+     "calculate_tax",
+     "calculate_total",
+     "format_receipt",
++    "summarize_filtered_subtotal",
+ ]
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..ae3a600 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -81,3 +81,42 @@ class ShoppingCart:
+     def clear(self) -> None:
+         """Remove all items from the cart."""
+         self._items.clear()
++
++    def search_items(
++        self,
++        query: Optional[str] = None,
++        min_price: Optional[float] = None,
++        max_price: Optional[float] = None,
++        min_quantity: Optional[int] = None,
++    ) -> List[CartItem]:
++        """Search and filter cart items based on query, price bounds, and minimum quantity."""
++        if query is not None and not isinstance(query, str):
++            raise CartError("Query must be a string.")
++        if min_price is not None and min_price < 0:
++            raise CartError("min_price cannot be negative.")
++        if max_price is not None and max_price < 0:
++            raise CartError("max_price cannot be negative.")
++        if min_price is not None and max_price is not None and min_price > max_price:
++            raise CartError("min_price cannot be greater than max_price.")
++        if min_quantity is not None:
++            if isinstance(min_quantity, bool) or not isinstance(min_quantity, int) or min_quantity <= 0:
++                raise CartError("min_quantity must be a positive integer.")
++
++        filtered = []
++        q_lower = query.strip().lower() if query else None
++
++        for item in self._items.values():
++            if q_lower:
++                match_name = q_lower in item.product.name.lower()
++                match_sku = q_lower in item.product.sku.lower()
++                if not (match_name or match_sku):
++                    continue
++            if min_price is not None and item.product.unit_price < min_price:
++                continue
++            if max_price is not None and item.product.unit_price > max_price:
++                continue
++            if min_quantity is not None and item.quantity < min_quantity:
++                continue
++            filtered.append(item)
++
++        return filtered
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..7b57838 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -60,3 +60,20 @@ def format_receipt(
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")
+     return "\n".join(lines)
++
++
++def summarize_filtered_subtotal(
++    cart: ShoppingCart,
++    query: Optional[str] = None,
++    min_price: Optional[float] = None,
++    max_price: Optional[float] = None,
++    min_quantity: Optional[int] = None,
++) -> float:
++    """Return the subtotal sum of line items matching the specified filter criteria."""
++    matched = cart.search_items(
++        query=query,
++        min_price=min_price,
++        max_price=max_price,
++        min_quantity=min_quantity,
++    )
++    return round(sum(item.line_total for item in matched), 2)

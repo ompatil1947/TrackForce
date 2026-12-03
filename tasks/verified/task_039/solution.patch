@@ -1,0 +1,99 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..95cf72a 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,8 +1,8 @@
+ """Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+-from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.loader import load_config, load_csv, load_json, merge_configs
++from src.validator import FieldRule, validate_record, validate_records, merge_records
+ 
+ __all__ = [
+     "ConfigError",
+@@ -11,6 +11,8 @@ __all__ = [
+     "load_config",
+     "load_csv",
+     "load_json",
++    "merge_configs",
++    "merge_records",
+     "validate_record",
+     "validate_records",
+ ]
+diff --git a/src/loader.py b/src/loader.py
+index 8f7cbf9..bece34a 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -5,7 +5,8 @@ import json
+ from pathlib import Path
+ from typing import Any, Dict, List, Union
+ 
+-from src.errors import ConfigError
++from src.errors import ConfigError, ValidationError
++from src.validator import merge_records
+ 
+ PathLike = Union[str, Path]
+ 
+@@ -57,3 +58,38 @@ def load_config(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     if suffix == ".csv":
+         return load_csv(file_path)
+     raise ConfigError(f"Unsupported config format '{suffix}'. Expected .json or .csv.")
++
++
++def merge_configs(
++    base: Union[Dict[str, Any], List[Dict[str, Any]]],
++    overlay: Union[Dict[str, Any], List[Dict[str, Any]]],
++) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
++    """Merge base and overlay configurations (dicts or lists of dicts)."""
++    if isinstance(base, dict) and isinstance(overlay, dict):
++        try:
++            return merge_records(base, overlay)
++        except ValidationError as exc:
++            raise ConfigError(f"Failed to merge configuration dictionaries: {exc}") from exc
++
++    if isinstance(base, list) and isinstance(overlay, list):
++        # Merge list of records. If items have an 'id' or 'name' or index, merge accordingly.
++        merged_list: List[Dict[str, Any]] = [dict(item) for item in base]
++        for overlay_item in overlay:
++            if not isinstance(overlay_item, dict):
++                raise ConfigError("Overlay list items must be dictionaries.")
++            matched = False
++            identifier_keys = ["id", "name", "key"]
++            for key in identifier_keys:
++                if key in overlay_item:
++                    for idx, base_item in enumerate(merged_list):
++                        if base_item.get(key) == overlay_item.get(key):
++                            merged_list[idx] = merge_records(base_item, overlay_item)
++                            matched = True
++                            break
++                if matched:
++                    break
++            if not matched:
++                merged_list.append(dict(overlay_item))
++        return merged_list
++
++    raise ConfigError("Incompatible configuration structures for merging. Both must be dicts or both must be lists.")
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..a012840 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -115,3 +115,17 @@ def validate_records(
+ ) -> List[Dict[str, Any]]:
+     """Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def merge_records(base_record: Dict[str, Any], overlay_record: Dict[str, Any]) -> Dict[str, Any]:
++    """Deep-merge overlay_record into base_record, returning a new dictionary."""
++    if not isinstance(base_record, dict) or not isinstance(overlay_record, dict):
++        raise ValidationError("<record>", "Both base and overlay records must be dictionaries.")
++
++    result = dict(base_record)
++    for key, value in overlay_record.items():
++        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
++            result[key] = merge_records(result[key], value)
++        else:
++            result[key] = value
++    return result

@@ -1,0 +1,70 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..1fc4b3a 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -34,6 +34,12 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
+ 
++    export_p = subparsers.add_parser("export", help="Export tasks as JSON.")
++    export_status_group = export_p.add_mutually_exclusive_group()
++    export_status_group.add_argument("--done", action="store_true", help="Export only done tasks")
++    export_status_group.add_argument("--open", action="store_true", help="Export only open tasks")
++    export_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
++
+     return parser
+ 
+ 
+@@ -73,6 +79,14 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = False
+             tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
+             print(format_tasks(tasks))
++        elif args.command == "export":
++            done_filter: Optional[bool] = None
++            if args.done:
++                done_filter = True
++            elif args.open:
++                done_filter = False
++            output = mgr.export_json(done=done_filter, priority=args.priority)
++            print(output)
+     except TodoError as exc:
+         print(f"Error: {exc}")
+         return 1
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..2a3309b 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -1,5 +1,7 @@
+ """In-memory task manager for creating, completing, and listing tasks."""
+ 
++dataclasses_import = True  # placeholder to maintain structure
++import json
+ from typing import Dict, Iterable, List, Optional
+ 
+ from src.models import VALID_PRIORITIES, Task, TodoError
+@@ -72,6 +74,25 @@ class TaskManager:
+             result = [t for t in result if t.priority == priority]
+         return result
+ 
++    def export_json(
++        self,
++        done: Optional[bool] = None,
++        priority: Optional[str] = None,
++    ) -> str:
++        """Export tasks as a formatted JSON string, optionally filtered by done status and/or priority."""
++        tasks = self.list_tasks(done=done, priority=priority)
++        task_dicts = [
++            {
++                "id": t.id,
++                "title": t.title,
++                "priority": t.priority,
++                "done": t.done,
++                "tags": list(t.tags),
++            }
++            for t in tasks
++        ]
++        return json.dumps(task_dicts, indent=2)
++
+     def summary(self) -> Dict[str, int]:
+         """Return counts of total, open, and done tasks."""
+         total = len(self._tasks)

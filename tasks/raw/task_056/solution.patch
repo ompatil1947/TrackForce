@@ -1,0 +1,76 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..af4fefa 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,12 +2,20 @@
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.validator import (
++    FieldRule,
++    anonymize_record,
++    anonymize_records,
++    validate_record,
++    validate_records,
++)
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "anonymize_record",
++    "anonymize_records",
+     "load_config",
+     "load_csv",
+     "load_json",
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..f06d9b4 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -6,7 +6,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Type
+ from src.errors import ValidationError
+ 
+ 
+-@dataclass(frozen=True)
++@dataclass(frozen=True):
+ class FieldRule:
+     """Validation specification for a single configuration field."""
+ 
+@@ -17,6 +17,8 @@ class FieldRule:
+     max_value: Optional[float] = None
+     choices: Optional[Sequence[Any]] = None
+     allow_empty: bool = False
++    redact: bool = False
++    mask_value: Optional[Any] = None
+ 
+ 
+ def _coerce_value(field: str, raw: Any, target_type: Type[Any]) -> Any:
+@@ -115,3 +117,27 @@ def validate_records(
+ ) -> List[Dict[str, Any]]:
+     """Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def anonymize_record(
++    record: Dict[str, Any],
++    schema: Dict[str, FieldRule],
++) -> Dict[str, Any]:
++    """Return a copy of the record with sensitive fields redacted according to schema rules."""
++    if not isinstance(record, dict):
++        raise ValidationError("<record>", "Record must be a dictionary.")
++
++    anonymized = dict(record)
++    for field_name, rule in schema.items():
++        if rule.redact and field_name in anonymized:
++            mask = rule.mask_value if rule.mask_value is not None else "*****"
++            anonymized[field_name] = mask
++    return anonymized
++
++
++def anonymize_records(
++    records: Iterable[Dict[str, Any]],
++    schema: Dict[str, FieldRule],
++) -> List[Dict[str, Any]]:
++    """Return a list of anonymized records according to schema rules."""
++    return [anonymize_record(rec, schema) for rec in records]

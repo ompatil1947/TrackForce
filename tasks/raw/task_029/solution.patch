@@ -1,0 +1,49 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..a656732 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -28,6 +28,9 @@ def build_parser() -> argparse.ArgumentParser:
+     delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")
+     delete_p.add_argument("task_id", type=int, help="ID of task to delete")
+ 
++    delete_batch_p = subparsers.add_parser("delete-batch", help="Delete multiple tasks by ID.")
++    delete_batch_p.add_argument("task_ids", nargs="+", type=int, help="IDs of tasks to delete")
++
+     list_p = subparsers.add_parser("list", help="List tasks.")
+     status_group = list_p.add_mutually_exclusive_group()
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+@@ -65,6 +68,10 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+         elif args.command == "delete":
+             task = mgr.delete_task(args.task_id)
+             print(f"Deleted #{task.id}: {task.title}")
++        elif args.command == "delete-batch":
++            tasks = mgr.delete_tasks(args.task_ids)
++            for task in tasks:
++                print(f"Deleted #{task.id}: {task.title}")
+         elif args.command == "list":
+             done_filter: Optional[bool] = None
+             if args.done:
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..32ffd98 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -55,6 +55,19 @@ class TaskManager:
+         del self._tasks[task_id]
+         return task
+ 
++    def delete_tasks(self, task_ids: Iterable[int]) -> List[Task]:
++        """Delete multiple tasks atomically, returning deleted tasks or raising TodoError."""
++        ids_list = list(task_ids)
++        # Validate existence of all tasks first to ensure atomicity
++        for task_id in ids_list:
++            if task_id not in self._tasks:
++                raise TodoError(f"Task {task_id} does not exist.")
++
++        deleted_tasks = []
++        for task_id in ids_list:
++            deleted_tasks.append(self._tasks.pop(task_id))
++        return deleted_tasks
++
+     def list_tasks(
+         self,
+         done: Optional[bool] = None,

@@ -1,0 +1,66 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index 6b31ad5..a102250 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,7 +2,13 @@
+ 
+ from src.cart import ShoppingCart
+ from src.models import CartError, CartItem, Product
+-from src.pricing import apply_discount, calculate_tax, calculate_total, format_receipt
++from src.pricing import (
++    apply_discount,
++    calculate_tax,
++    calculate_total,
++    format_receipt,
++    get_cart_summary,
++)
+ 
+ __all__ = [
+     "CartError",
+@@ -13,4 +19,5 @@ __all__ = [
+     "calculate_tax",
+     "calculate_total",
+     "format_receipt",
++    "get_cart_summary",
+ ]
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..13200d4 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import Any, Dict
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -34,6 +35,29 @@ def calculate_total(
+     return round(discounted + tax, 2)
+ 
+ 
++def get_cart_summary(
++    cart: ShoppingCart,
++    tax_rate: float = 0.0,
++    discount_percent: float = 0.0,
++) -> Dict[str, Any]:
++    """Return a structured dictionary containing detailed cart summary statistics and pricing metrics."""
++    sub = cart.subtotal()
++    discounted = apply_discount(sub, discount_percent)
++    discount_amount = round(sub - discounted, 2)
++    tax = calculate_tax(discounted, tax_rate)
++    total = round(discounted + tax, 2)
++    return {
++        "unique_items_count": len(cart.items()),
++        "total_units": cart.item_count(),
++        "subtotal": sub,
++        "discount_percent": float(discount_percent),
++        "discount_amount": discount_amount,
++        "tax_rate": float(tax_rate),
++        "tax_amount": tax,
++        "total": total,
++    }
++
++
+ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,

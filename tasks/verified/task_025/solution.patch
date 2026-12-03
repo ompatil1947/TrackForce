@@ -1,0 +1,26 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..c8cd23a 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -1,6 +1,6 @@
+ """Shopping cart management operations."""
+ 
+-from typing import Dict, List, Optional
++from typing import Dict, List, Optional, Tuple
+ 
+ from src.models import CartError, CartItem, Product
+ 
+@@ -28,6 +28,13 @@ class ShoppingCart:
+         self._items[product.sku] = item
+         return item
+ 
++    def add_batch(self, items: List[Tuple[Product, int]]) -> List[CartItem]:
++        """Add multiple products with quantities to the cart in a single operation."""
++        added_items: List[CartItem] = []
++        for product, quantity in items:
++            added_items.append(self.add_item(product, quantity))
++        return added_items
++
+     def remove_item(self, sku: str, quantity: Optional[int] = None) -> None:
+         """Remove a SKU entirely or decrement its quantity by the given amount."""
+         if sku not in self._items:

@@ -1,0 +1,60 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..8e746a9 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -34,6 +34,10 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
+ 
++    rename_p = subparsers.add_parser("tag-rename", help="Rename a tag across all tasks.")
++    rename_p.add_argument("old_tag", help="Tag to replace")
++    rename_p.add_argument("new_tag", help="New tag name")
++
+     return parser
+ 
+ 
+@@ -73,6 +77,9 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = False
+             tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
+             print(format_tasks(tasks))
++        elif args.command == "tag-rename":
++            count = mgr.rename_tag(args.old_tag, args.new_tag)
++            print(f"Renamed tag '{args.old_tag}' to '{args.new_tag}' in {count} task(s).")
+     except TodoError as exc:
+         print(f"Error: {exc}")
+         return 1
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..722b421 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -77,3 +77,30 @@ class TaskManager:
+         total = len(self._tasks)
+         done_count = sum(1 for t in self._tasks.values() if t.done)
+         return {"total": total, "done": done_count, "open": total - done_count}
++
++    def rename_tag(self, old_tag: str, new_tag: str) -> int:
++        """Rename old_tag to new_tag across all existing tasks.
++        Returns the count of tasks that were updated.
++        Raises TodoError if old_tag or new_tag is empty or whitespace.
++        """
++        if not isinstance(old_tag, str) or not old_tag.strip():
++            raise TodoError("Old tag must be a non-empty string.")
++        if not isinstance(new_tag, str) or not new_tag.strip():
++            raise TodoError("New tag must be a non-empty string.")
++
++        old_trimmed = old_tag.strip()
++        new_trimmed = new_tag.strip()
++
++        updated_count = 0
++        for task in self._tasks.values():
++            if old_trimmed in task.tags:
++                new_tags = []
++                seen = set()
++                for t in task.tags:
++                    replacement = new_trimmed if t == old_trimmed else t
++                    if replacement not in seen:
++                        seen.add(replacement)
++                        new_tags.append(replacement)
++                task.tags = tuple(new_tags)
++                updated_count += 1
++        return updated_count

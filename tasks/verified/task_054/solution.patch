@@ -1,0 +1,118 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..26250ff 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -28,11 +28,18 @@ def build_parser() -> argparse.ArgumentParser:
+     delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")
+     delete_p.add_argument("task_id", type=int, help="ID of task to delete")
+ 
++    archive_p = subparsers.add_parser("archive", help="Archive a task by ID.")
++    archive_p.add_argument("task_id", type=int, help="ID of task to archive")
++
++    unarchive_p = subparsers.add_parser("unarchive", help="Unarchive a task by ID.")
++    unarchive_p.add_argument("task_id", type=int, help="ID of task to unarchive")
++
+     list_p = subparsers.add_parser("list", help="List tasks.")
+     status_group = list_p.add_mutually_exclusive_group()
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
++    list_p.add_argument("--archived", action="store_true", help="Show only archived tasks")
+ 
+     return parser
+ 
+@@ -65,13 +72,20 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+         elif args.command == "delete":
+             task = mgr.delete_task(args.task_id)
+             print(f"Deleted #{task.id}: {task.title}")
++        elif args.command == "archive":
++            task = mgr.archive_task(args.task_id)
++            print(f"Archived #{task.id}: {task.title}")
++        elif args.command == "unarchive":
++            task = mgr.unarchive_task(args.task_id)
++            print(f"Unarchived #{task.id}: {task.title}")
+         elif args.command == "list":
+             done_filter: Optional[bool] = None
+             if args.done:
+                 done_filter = True
+             elif args.open:
+                 done_filter = False
+-            tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
++            archived_filter: Optional[bool] = True if args.archived else False
++            tasks = mgr.list_tasks(done=done_filter, priority=args.priority, archived=archived_filter)
+             print(format_tasks(tasks))
+     except TodoError as exc:
+         print(f"Error: {exc}")
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..616fa5f 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -26,6 +26,7 @@ class TaskManager:
+             priority=priority,
+             done=False,
+             tags=tuple(tags) if tags is not None else (),
++            archived=False,
+         )
+         self._tasks[task.id] = task
+         self._next_id += 1
+@@ -49,6 +50,18 @@ class TaskManager:
+         task.done = False
+         return task
+ 
++    def archive_task(self, task_id: int) -> Task:
++        """Mark the given task as archived and return it."""
++        task = self.get_task(task_id)
++        task.archived = True
++        return task
++
++    def unarchive_task(self, task_id: int) -> Task:
++        """Mark the given task as unarchived and return it."""
++        task = self.get_task(task_id)
++        task.archived = False
++        return task
++
+     def delete_task(self, task_id: int) -> Task:
+         """Delete and return the task with task_id, or raise TodoError if missing."""
+         task = self.get_task(task_id)
+@@ -59,13 +72,16 @@ class TaskManager:
+         self,
+         done: Optional[bool] = None,
+         priority: Optional[str] = None,
++        archived: Optional[bool] = False,
+     ) -> List[Task]:
+-        """List tasks optionally filtered by completion state and/or priority."""
++        """List tasks optionally filtered by completion state, priority, and archival status."""
+         if priority is not None and priority not in VALID_PRIORITIES:
+             raise TodoError(
+                 f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."
+             )
+         result = list(self._tasks.values())
++        if archived is not None:
++            result = [t for t in result if t.archived is archived]
+         if done is not None:
+             result = [t for t in result if t.done is done]
+         if priority is not None:
+@@ -73,7 +89,8 @@ class TaskManager:
+         return result
+ 
+     def summary(self) -> Dict[str, int]:
+-        """Return counts of total, open, and done tasks."""
+-        total = len(self._tasks)
+-        done_count = sum(1 for t in self._tasks.values() if t.done)
++        """Return counts of total, open, and done non-archived tasks."""
++        active_tasks = [t for t in self._tasks.values() if not t.archived]
++        total = len(active_tasks)
++        done_count = sum(1 for t in active_tasks if t.done)
+         return {"total": total, "done": done_count, "open": total - done_count}
+diff --git a/src/models.py b/src/models.py
+index 9ad6cf0..7c658b5 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -19,6 +19,7 @@ class Task:
+     priority: str = "medium"
+     done: bool = False
+     tags: Tuple[str, ...] = field(default_factory=tuple)
++    archived: bool = False
+ 
+     def __post_init__(self) -> None:
+         if not isinstance(self.title, str) or not self.title.strip():

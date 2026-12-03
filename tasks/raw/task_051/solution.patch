@@ -1,0 +1,128 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..49acb44 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -8,22 +8,48 @@ from src.models import CartError, CartItem, Product
+ class ShoppingCart:
+     """In-memory shopping cart keyed by product SKU."""
+ 
+-    def __init__(self) -> None:
++    def __init__(self, max_units_limit: Optional[int] = None) -> None:
+         """Initialize an empty shopping cart."""
++        if max_units_limit is not None:
++            if (
++                isinstance(max_units_limit, bool)
++                or not isinstance(max_units_limit, int)
++                or max_units_limit <= 0
++            ):
++                raise CartError("max_units_limit must be a positive integer.")
+         self._items: Dict[str, CartItem] = {}
++        self.max_units_limit: Optional[int] = max_units_limit
+ 
+     def add_item(self, product: Product, quantity: int = 1) -> CartItem:
+         """Add a product to the cart or increment its quantity if already present."""
+         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+             raise CartError("Quantity to add must be a positive integer.")
++
++        current_qty = self._items[product.sku].quantity if product.sku in self._items else 0
++        new_qty = current_qty + quantity
++
++        if product.max_quantity_per_cart is not None and new_qty > product.max_quantity_per_cart:
++            raise CartError(
++                f"Cannot add {quantity} units of '{product.sku}'; exceeds product limit of {product.max_quantity_per_cart}."
++            )
++
++        if self.max_units_limit is not None:
++            current_total_units = self.item_count()
++            diff = quantity if product.sku not in self._items else quantity
++            if current_total_units + quantity > self.max_units_limit:
++                raise CartError(
++                    f"Cannot add {quantity} units; would exceed cart unit limit of {self.max_units_limit}."
++                )
++
+         if product.sku in self._items:
+             existing = self._items[product.sku]
+             if existing.product.unit_price != product.unit_price:
+                 raise CartError(
+                     f"SKU '{product.sku}' already exists in cart with a different unit_price."
+                 )
+-            existing.quantity += quantity
++            existing.quantity = new_qty
+             return existing
++
+         item = CartItem(product=product, quantity=quantity)
+         self._items[product.sku] = item
+         return item
+@@ -53,10 +79,24 @@ class ShoppingCart:
+             raise CartError(f"SKU '{sku}' is not in the cart.")
+         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
+             raise CartError("Updated quantity must be a non-negative integer.")
++
++        item = self._items[sku]
++        if quantity > 0:
++            if item.product.max_quantity_per_cart is not None and quantity > item.product.max_quantity_per_cart:
++                raise CartError(
++                    f"Cannot set quantity to {quantity} for '{sku}'; exceeds product limit of {item.product.max_quantity_per_cart}."
++                )
++            if self.max_units_limit is not None:
++                other_units = self.item_count() - item.quantity
++                if other_units + quantity > self.max_units_limit:
++                    raise CartError(
++                        f"Cannot update quantity to {quantity}; would exceed cart unit limit of {self.max_units_limit}."
++                    )
++
+         if quantity == 0:
+             del self._items[sku]
+         else:
+-            self._items[sku].quantity = quantity
++            item.quantity = quantity
+ 
+     def get_item(self, sku: str) -> Optional[CartItem]:
+         """Return the CartItem for a SKU, or None if absent."""
+diff --git a/src/models.py b/src/models.py
+index e97b657..533a52c 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -1,6 +1,7 @@
+ """Data models and exceptions for the shopping cart."""
+ 
+ from dataclasses import dataclass
++from typing import Optional
+ 
+ 
+ class CartError(ValueError):
+@@ -14,6 +15,7 @@ class Product:
+     sku: str
+     name: str
+     unit_price: float
++    max_quantity_per_cart: Optional[int] = None
+ 
+     def __post_init__(self) -> None:
+         if not self.sku or not self.sku.strip():
+@@ -22,6 +24,13 @@ class Product:
+             raise CartError("Product name must be a non-empty string.")
+         if self.unit_price < 0:
+             raise CartError("Product unit_price cannot be negative.")
++        if self.max_quantity_per_cart is not None:
++            if (
++                isinstance(self.max_quantity_per_cart, bool)
++                or not isinstance(self.max_quantity_per_cart, int)
++                or self.max_quantity_per_cart <= 0
++            ):
++                raise CartError("max_quantity_per_cart must be a positive integer.")
+ 
+ 
+ @dataclass
+@@ -32,7 +41,11 @@ class CartItem:
+     quantity: int = 1
+ 
+     def __post_init__(self) -> None:
+-        if isinstance(self.quantity, bool) or not isinstance(self.quantity, int) or self.quantity <= 0:
++        if (
++            isinstance(self.quantity, bool)
++            or not isinstance(self.quantity, int)
++            or self.quantity <= 0
++        ):
+             raise CartError("Quantity must be a positive integer.")
+ 
+     @property

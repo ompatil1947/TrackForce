@@ -1,0 +1,123 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..db33fac 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,12 +2,16 @@
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
++from src.quotas import QuotaRule, enforce_quotas, load_and_enforce
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
++    "QuotaRule",
+     "ValidationError",
++    "enforce_quotas",
++    "load_and_enforce",
+     "load_config",
+     "load_csv",
+     "load_json",
+diff --git a/src/quotas.py b/src/quotas.py
+new file mode 100644
+index 0000000..463a5d3
+--- /dev/null
++++ b/src/quotas.py
+@@ -0,0 +1,96 @@
++"""Quota enforcement and rate-limiting utilities for configuration records."""
++
++from dataclasses import dataclass
++from typing import Any, Dict, Iterable, List, Optional, Union
++
++from src.errors import ValidationError
++from src.loader import load_config, PathLike
++from src.validator import FieldRule, validate_records
++
++
++@dataclass(frozen=True)
++class QuotaRule:
++    """Specification for a configuration quota or resource limit."""
++
++    field: Optional[str] = None
++    max_count: Optional[int] = None
++    max_sum: Optional[float] = None
++    max_mean: Optional[float] = None
++    scope_field: Optional[str] = None
++    scope_value: Optional[Any] = None
++    message: Optional[str] = None
++
++
++def enforce_quotas(
++    records: Iterable[Dict[str, Any]], quotas: Iterable[QuotaRule]
++) -> List[Dict[str, Any]]:
++    """Evaluate configuration records against a sequence of QuotaRules."""
++    rec_list = list(records)
++    rule_list = list(quotas)
++
++    for rule in rule_list:
++        # Filter by scope if defined
++        if rule.scope_field is not None and rule.scope_value is not None:
++            scoped_recs = [
++                r for r in rec_list if r.get(rule.scope_field) == rule.scope_value
++            ]
++        else:
++            scoped_recs = rec_list
++
++        # Check max_count
++        if rule.max_count is not None and len(scoped_recs) > rule.max_count:
++            msg = rule.message or f"Count {len(scoped_recs)} exceeds maximum allowed count {rule.max_count}."
++            target_field = rule.scope_field or "<quota>"
++            raise ValidationError(target_field, msg)
++
++        # Check field-based metrics if field is specified
++        if rule.field is not None:
++            values: List[float] = []
++            for r in scoped_recs:
++                if rule.field in r and r[rule.field] is not None:
++                    try:
++                        values.append(float(r[rule.field]))
++                    except (TypeError, ValueError) as exc:
++                        raise ValidationError(
++                            rule.field, f"Cannot interpret value '{r[rule.field]}' as float for quota check."
++                        ) from exc
++
++            if rule.max_sum is not None:
++                total_sum = sum(values)
++                if total_sum > rule.max_sum:
++                    msg = rule.message or f"Sum {total_sum} exceeds maximum allowed sum {rule.max_sum}."
++                    raise ValidationError(rule.field, msg)
++
++            if rule.max_mean is not None and values:
++                total_mean = sum(values) / len(values)
++                if total_mean > rule.max_mean:
++                    msg = rule.message or f"Mean {total_mean} exceeds maximum allowed mean {rule.max_mean}."
++                    raise ValidationError(rule.field, msg)
++
++    return rec_list
++
++
++def load_and_enforce(
++    path: PathLike,
++    quotas: Iterable[QuotaRule],
++    schema: Optional[Dict[str, FieldRule]] = None,
++    allow_extra: bool = False,
++) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
++    """Load configuration from path, optionally validate against schema, and enforce quotas."""
++    raw = load_config(path)
++
++    if isinstance(raw, dict):
++        records = [raw]
++    else:
++        records = raw
++
++    if schema is not None:
++        validated = validate_records(records, schema, allow_extra=allow_extra)
++    else:
++        validated = records
++
++    enforced = enforce_quotas(validated, quotas)
++
++    if isinstance(raw, dict):
++        return enforced[0]
++    return enforced

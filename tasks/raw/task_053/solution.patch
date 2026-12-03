@@ -1,0 +1,97 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..a84869f 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -1,4 +1,4 @@
+-"""Command-line interface for todo_cli using argparse."""
++""Command-line interface for todo_cli using argparse."""
+ 
+ import argparse
+ from typing import List, Optional
+@@ -34,6 +34,14 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
+ 
++    limit_p = subparsers.add_parser("limit", help="Set or clear maximum open tasks limit.")
++    limit_p.add_argument(
++        "max_limit",
++        nargs="?",
++        default=None,
++        help="Maximum number of open tasks allowed (or omit/clear)",
++    )
++
+     return parser
+ 
+ 
+@@ -73,6 +81,18 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = False
+             tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
+             print(format_tasks(tasks))
++        elif args.command == "limit":
++            val = None
++            if args.max_limit is not None:
++                try:
++                    val = int(args.max_limit)
++                except ValueError:
++                    raise TodoError(f"Invalid limit value '{args.max_limit}'. Expected integer.")
++            mgr.set_max_open_limit(val)
++            if val is None:
++                print("Maximum open task limit cleared.")
++            else:
++                print(f"Maximum open task limit set to {val}.")
+     except TodoError as exc:
+         print(f"Error: {exc}")
+         return 1
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..2386fad 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -1,4 +1,4 @@
+-"""In-memory task manager for creating, completing, and listing tasks."""
++""In-memory task manager for creating, completing, and listing tasks."""
+ 
+ from typing import Dict, Iterable, List, Optional
+ 
+@@ -8,10 +8,26 @@ from src.models import VALID_PRIORITIES, Task, TodoError
+ class TaskManager:
+     """Manages a collection of Task instances with incremental integer IDs."""
+ 
+-    def __init__(self) -> None:
+-        """Initialize an empty task manager."""
++    def __init__(self, max_open_limit: Optional[int] = None) -> None:
++        """Initialize an empty task manager with optional max open tasks limit."""
++        if max_open_limit is not None:
++            if not isinstance(max_open_limit, int) or max_open_limit <= 0:
++                raise TodoError("Maximum open limit must be a positive integer.")
+         self._tasks: Dict[int, Task] = {}
+         self._next_id: int = 1
++        self._max_open_limit: Optional[int] = max_open_limit
++
++    @property
++    def max_open_limit(self) -> Optional[int]:
++        """Return the current maximum open task limit, if any."""
++        return self._max_open_limit
++
++    def set_max_open_limit(self, limit: Optional[int]) -> None:
++        """Set or clear the maximum open task limit."""
++        if limit is not None:
++            if not isinstance(limit, int) or limit <= 0:
++                raise TodoError("Maximum open limit must be a positive integer.")
++        self._max_open_limit = limit
+ 
+     def add_task(
+         self,
+@@ -20,6 +36,13 @@ class TaskManager:
+         tags: Optional[Iterable[str]] = None,
+     ) -> Task:
+         """Create a new task, assign a unique ID, and return it."""
++        if self._max_open_limit is not None:
++            open_count = len(self.list_tasks(done=False))
++            if open_count >= self._max_open_limit:
++                raise TodoError(
++                    f"Cannot add task. Maximum open task limit of {self._max_open_limit} reached."
++                )
++
+         task = Task(
+             id=self._next_id,
+             title=title,

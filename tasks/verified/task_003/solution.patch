@@ -1,0 +1,69 @@
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..80f0718 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -1,7 +1,7 @@
+ """Schema validation and type coercion for configuration records."""
+ 
+ from dataclasses import dataclass
+-from typing import Any, Dict, Iterable, List, Optional, Sequence, Type
++from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Type
+ 
+ from src.errors import ValidationError
+ 
+@@ -17,6 +17,8 @@ class FieldRule:
+     max_value: Optional[float] = None
+     choices: Optional[Sequence[Any]] = None
+     allow_empty: bool = False
++    validator: Optional[Callable[[Any], bool]] = None
++    transformer: Optional[Callable[[Any], Any]] = None
+ 
+ 
+ def _coerce_value(field: str, raw: Any, target_type: Type[Any]) -> Any:
+@@ -77,8 +79,17 @@ def validate_record(
+                 normalized[key] = value
+ 
+     for field_name, rule in schema.items():
+-        present = field_name in record and record[field_name] is not None
+-        if present and isinstance(record[field_name], str) and record[field_name] == "":
++        raw_value = record.get(field_name, None)
++        if rule.transformer is not None and field_name in record:
++            try:
++                raw_value = rule.transformer(raw_value)
++            except ValidationError:
++                raise
++            except Exception as exc:
++                raise ValidationError(field_name, f"Transformer failed: {exc}") from exc
++
++        present = field_name in record and raw_value is not None
++        if present and isinstance(raw_value, str) and raw_value == "":
+             if not rule.allow_empty:
+                 present = False
+ 
+@@ -91,7 +102,7 @@ def validate_record(
+             normalized[field_name] = None
+             continue
+ 
+-        value = _coerce_value(field_name, record[field_name], rule.field_type)
++        value = _coerce_value(field_name, raw_value, rule.field_type)
+         if rule.field_type is str and not rule.allow_empty and not value.strip():
+             raise ValidationError(field_name, "String value cannot be blank.")
+ 
+@@ -103,6 +114,17 @@ def validate_record(
+             raise ValidationError(
+                 field_name, f"Value '{value}' must be one of {list(rule.choices)}."
+             )
++
++        if rule.validator is not None:
++            try:
++                valid_res = rule.validator(value)
++            except ValidationError:
++                raise
++            except Exception as exc:
++                raise ValidationError(field_name, f"Custom validation raised error: {exc}") from exc
++            if not valid_res:
++                raise ValidationError(field_name, f"Failed custom validation for field '{field_name}'.")
++
+         normalized[field_name] = value
+ 
+     return normalized

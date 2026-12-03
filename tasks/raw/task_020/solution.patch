@@ -1,0 +1,167 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..836013d 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -1,4 +1,4 @@
+-"""Command-line interface for todo_cli using argparse."""
++""Command-line interface for todo_cli using argparse."""
+ 
+ import argparse
+ from typing import List, Optional
+@@ -8,7 +8,7 @@ from src.models import VALID_PRIORITIES, Task, TodoError
+ 
+ 
+ def build_parser() -> argparse.ArgumentParser:
+-    """Create and return the ArgumentParser for the todo CLI."""
++    ""Create and return the ArgumentParser for the todo CLI."""
+     parser = argparse.ArgumentParser(prog="todo", description="Manage a list of tasks.")
+     subparsers = parser.add_subparsers(dest="command", required=True)
+ 
+@@ -28,6 +28,19 @@ def build_parser() -> argparse.ArgumentParser:
+     delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")
+     delete_p.add_argument("task_id", type=int, help="ID of task to delete")
+ 
++    update_priority_p = subparsers.add_parser(
++        "update-priority", help="Update priority for multiple tasks."
++    )
++    update_priority_p.add_argument(
++        "task_ids", nargs="+", type=int, help="IDs of tasks to update"
++    )
++    update_priority_p.add_argument(
++        "--priority",
++        choices=VALID_PRIORITIES,
++        required=True,
++        help="New priority to set",
++    )
++
+     list_p = subparsers.add_parser("list", help="List tasks.")
+     status_group = list_p.add_mutually_exclusive_group()
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+@@ -38,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
+ 
+ 
+ def format_tasks(tasks: List[Task]) -> str:
+-    """Format a list of tasks into readable lines for terminal display."""
++    ""Format a list of tasks into readable lines for terminal display."""
+     if not tasks:
+         return "No tasks found."
+     lines = []
+@@ -50,7 +63,7 @@ def format_tasks(tasks: List[Task]) -> str:
+ 
+ 
+ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None) -> int:
+-    """Parse CLI arguments, execute the command against manager, and return exit code."""
++    ""Parse CLI arguments, execute the command against manager, and return exit code."""
+     parser = build_parser()
+     args = parser.parse_args(argv)
+     mgr = manager if manager is not None else TaskManager()
+@@ -65,6 +78,10 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+         elif args.command == "delete":
+             task = mgr.delete_task(args.task_id)
+             print(f"Deleted #{task.id}: {task.title}")
++        elif args.command == "update-priority":
++            updated = mgr.bulk_update_priority(args.task_ids, priority=args.priority)
++            ids_str = ", ".join(f"#{t.id}" for t in updated)
++            print(f"Updated priority to {args.priority} for {ids_str}")
+         elif args.command == "list":
+             done_filter: Optional[bool] = None
+             if args.done:
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..da2f19a 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -1,4 +1,4 @@
+-"""In-memory task manager for creating, completing, and listing tasks."""
++""In-memory task manager for creating, completing, and listing tasks."""
+ 
+ from typing import Dict, Iterable, List, Optional
+ 
+@@ -6,10 +6,10 @@ from src.models import VALID_PRIORITIES, Task, TodoError
+ 
+ 
+ class TaskManager:
+-    """Manages a collection of Task instances with incremental integer IDs."""
++    ""Manages a collection of Task instances with incremental integer IDs."""
+ 
+     def __init__(self) -> None:
+-        """Initialize an empty task manager."""
++        ""Initialize an empty task manager."""
+         self._tasks: Dict[int, Task] = {}
+         self._next_id: int = 1
+ 
+@@ -19,7 +19,7 @@ class TaskManager:
+         priority: str = "medium",
+         tags: Optional[Iterable[str]] = None,
+     ) -> Task:
+-        """Create a new task, assign a unique ID, and return it."""
++        ""Create a new task, assign a unique ID, and return it."""
+         task = Task(
+             id=self._next_id,
+             title=title,
+@@ -32,25 +32,25 @@ class TaskManager:
+         return task
+ 
+     def get_task(self, task_id: int) -> Task:
+-        """Return the task matching task_id or raise TodoError if missing."""
++        ""Return the task matching task_id or raise TodoError if missing."""
+         if task_id not in self._tasks:
+             raise TodoError(f"Task {task_id} does not exist.")
+         return self._tasks[task_id]
+ 
+     def mark_done(self, task_id: int) -> Task:
+-        """Mark the given task as completed and return it."""
++        ""Mark the given task as completed and return it."""
+         task = self.get_task(task_id)
+         task.done = True
+         return task
+ 
+     def reopen_task(self, task_id: int) -> Task:
+-        """Mark a completed task as open again and return it."""
++        ""Mark a completed task as open again and return it."""
+         task = self.get_task(task_id)
+         task.done = False
+         return task
+ 
+     def delete_task(self, task_id: int) -> Task:
+-        """Delete and return the task with task_id, or raise TodoError if missing."""
++        ""Delete and return the task with task_id, or raise TodoError if missing."""
+         task = self.get_task(task_id)
+         del self._tasks[task_id]
+         return task
+@@ -60,7 +60,7 @@ class TaskManager:
+         done: Optional[bool] = None,
+         priority: Optional[str] = None,
+     ) -> List[Task]:
+-        """List tasks optionally filtered by completion state and/or priority."""
++        ""List tasks optionally filtered by completion state and/or priority."""
+         if priority is not None and priority not in VALID_PRIORITIES:
+             raise TodoError(
+                 f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."
+@@ -72,8 +72,26 @@ class TaskManager:
+             result = [t for t in result if t.priority == priority]
+         return result
+ 
++    def bulk_update_priority(self, task_ids: Iterable[int], priority: str) -> List[Task]:
++        ""Update priority for multiple tasks given their IDs."""
++        if priority not in VALID_PRIORITIES:
++            raise TodoError(
++                f"Invalid priority '{priority}'. Expected one of {VALID_PRIORITIES}."
++            )
++        ids_list = list(task_ids)
++        # Verify all tasks exist before updating any
++        tasks_to_update = []
++        for tid in ids_list:
++            tasks_to_update.append(self.get_task(tid))
++
++        updated = []
++        for task in tasks_to_update:
++            task.priority = priority
++            updated.append(task)
++        return updated
++
+     def summary(self) -> Dict[str, int]:
+-        """Return counts of total, open, and done tasks."""
++        ""Return counts of total, open, and done tasks."""
+         total = len(self._tasks)
+         done_count = sum(1 for t in self._tasks.values() if t.done)
+         return {"total": total, "done": done_count, "open": total - done_count}

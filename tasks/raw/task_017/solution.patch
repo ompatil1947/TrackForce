@@ -1,0 +1,58 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..95560bb 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -66,6 +66,24 @@ class ShoppingCart:
+         """Return a list of all CartItem objects currently in the cart."""
+         return list(self._items.values())
+ 
++    def sort_items(self, by: str = "name", reverse: bool = False) -> List[CartItem]:
++        """Return a sorted list of CartItem objects by the specified field."""
++        valid_keys = {"name", "sku", "unit_price", "line_total", "quantity"}
++        if by not in valid_keys:
++            raise CartError(f"Invalid sort field '{by}'. Valid options are: {sorted(valid_keys)}")
++
++        items_list = self.items()
++
++        key_funcs = {
++            "name": lambda item: item.product.name,
++            "sku": lambda item: item.product.sku,
++            "unit_price": lambda item: item.product.unit_price,
++            "line_total": lambda item: item.line_total,
++            "quantity": lambda item: item.quantity,
++        }
++
++        return sorted(items_list, key=key_funcs[by], reverse=reverse)
++
+     def item_count(self) -> int:
+         """Return the total number of individual units across all items."""
+         return sum(item.quantity for item in self._items.values())
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..7ae4d2c 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import Optional
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -38,13 +39,16 @@ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    sort_by: Optional[str] = None,
++    sort_reverse: bool = False,
+ ) -> str:
+     """Format a human-readable multiline receipt for the given cart."""
+     lines = ["=== RECEIPT ==="]
+     if cart.is_empty():
+         lines.append("(empty cart)")
+     else:
+-        for item in cart.items():
++        item_collection = cart.sort_items(by=sort_by, reverse=sort_reverse) if sort_by else cart.items()
++        for item in item_collection:
+             lines.append(
+                 f"{item.product.name} ({item.product.sku}) x{item.quantity} @ "
+                 f"${item.product.unit_price:.2f} = ${item.line_total:.2f}"

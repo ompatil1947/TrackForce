@@ -1,0 +1,122 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index 50252a8..d123b2f 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,6 +1,6 @@
+ """Todo CLI package."""
+ 
+-from src.cli import build_parser, format_tasks, main
++from src.cli import build_parser, format_diff, format_tasks, main
+ from src.manager import TaskManager
+ from src.models import VALID_PRIORITIES, Task, TodoError
+ 
+@@ -10,6 +10,7 @@ __all__ = [
+     "TodoError",
+     "VALID_PRIORITIES",
+     "build_parser",
++    "format_diff",
+     "format_tasks",
+     "main",
+ ]
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..4930dda 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -1,7 +1,7 @@
+ """Command-line interface for todo_cli using argparse."""
+ 
+ import argparse
+-from typing import List, Optional
++from typing import Dict, List, Optional
+ 
+ from src.manager import TaskManager
+ from src.models import VALID_PRIORITIES, Task, TodoError
+@@ -34,6 +34,10 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
+ 
++    diff_p = subparsers.add_parser("diff", help="Compare current tasks with other task titles.")
++    diff_p.add_argument("titles", nargs="*", help="Titles of tasks to compare against")
++    diff_p.add_argument("--priority", choices=VALID_PRIORITIES, default="medium")
++
+     return parser
+ 
+ 
+@@ -49,6 +53,23 @@ def format_tasks(tasks: List[Task]) -> str:
+     return "\n".join(lines)
+ 
+ 
++def format_diff(diff_dict: Dict[str, List[Task]]) -> str:
++    """Format task diff results into readable lines."""
++    total_changes = sum(len(tasks) for tasks in diff_dict.values())
++    if total_changes == 0 or all(not tasks for tasks in diff_dict.values()):
++        return "No differences found."
++
++    lines = []
++    for category in ["added", "removed", "modified", "identical"]:
++        tasks = diff_dict.get(category, [])
++        if tasks:
++            lines.append(f"{category.capitalize()}:")
++            for t in tasks:
++                box = "x" if t.done else " "
++                lines.append(f"  [{box}] ({t.priority}) {t.title}")
++    return "\n".join(lines)
++
++
+ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None) -> int:
+     """Parse CLI arguments, execute the command against manager, and return exit code."""
+     parser = build_parser()
+@@ -73,6 +94,10 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = False
+             tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
+             print(format_tasks(tasks))
++        elif args.command == "diff":
++            other_tasks = [Task(id=i + 1, title=t, priority=args.priority) for i, t in enumerate(args.titles)]
++            diff_res = mgr.diff_tasks(other_tasks)
++            print(format_diff(diff_res))
+     except TodoError as exc:
+         print(f"Error: {exc}")
+         return 1
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..7b35354 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -77,3 +77,38 @@ class TaskManager:
+         total = len(self._tasks)
+         done_count = sum(1 for t in self._tasks.values() if t.done)
+         return {"total": total, "done": done_count, "open": total - done_count}
++
++    def diff_tasks(self, other_tasks: Iterable[Task]) -> Dict[str, List[Task]]:
++        """Compare current tasks with another collection of tasks by normalized title."""
++        current_map = {t.title.lower(): t for t in self._tasks.values()}
++        other_map = {t.title.lower(): t for t in other_tasks}
++
++        added: List[Task] = []
++        removed: List[Task] = []
++        modified: List[Task] = []
++        identical: List[Task] = []
++
++        for title_lower, other_t in other_map.items():
++            if title_lower not in current_map:
++                added.append(other_t)
++            else:
++                curr_t = current_map[title_lower]
++                if (
++                    curr_t.priority != other_t.priority
++                    or curr_t.done != other_t.done
++                    or set(curr_t.tags) != set(other_t.tags)
++                ):
++                    modified.append(other_t)
++                else:
++                    identical.append(other_t)
++
++        for title_lower, curr_t in current_map.items():
++            if title_lower not in other_map:
++                removed.append(curr_t)
++
++        return {
++            "added": added,
++            "removed": removed,
++            "modified": modified,
++            "identical": identical,
++        }

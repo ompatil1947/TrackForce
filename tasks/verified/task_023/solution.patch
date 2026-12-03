@@ -1,0 +1,93 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..cdd9786 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,10 +2,12 @@
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
++from src.snapshot import ConfigSnapshotManager
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
++    "ConfigSnapshotManager",
+     "FieldRule",
+     "ValidationError",
+     "load_config",
+diff --git a/src/snapshot.py b/src/snapshot.py
+new file mode 100644
+index 0000000..d630f60
+--- /dev/null
++++ b/src/snapshot.py
+@@ -0,0 +1,70 @@
++"""Configuration state snapshot and rollback manager."""
++
++import copy
++import uuid
++from typing import Any, Dict, List, Optional, Union
++
++from src.errors import ConfigError
++
++ConfigData = Union[Dict[str, Any], List[Dict[str, Any]]]
++
++
++class ConfigSnapshotManager:
++    """Manages configuration state snapshots, rollbacks, and diffs."""
++
++    def __init__(self, initial_data: Optional[ConfigData] = None) -> None:
++        self._data: ConfigData = copy.deepcopy(initial_data) if initial_data is not None else {}
++        self._snapshots: Dict[str, ConfigData] = {}
++        self._history: List[Dict[str, Any]] = []
++
++    @property
++    def data(self) -> ConfigData:
++        return self._data
++
++    @data.setter
++    def data(self, new_data: ConfigData) -> None:
++        self._data = copy.deepcopy(new_data)
++
++    def take_snapshot(self, label: Optional[str] = None) -> str:
++        """Take a snapshot of current configuration data."""
++        snap_label = label or f"snap_{uuid.uuid4().hex[:8]}"
++        if snap_label in self._snapshots:
++            raise ConfigError(f"Snapshot with label '{snap_label}' already exists.")
++
++        copied = copy.deepcopy(self._data)
++        self._snapshots[snap_label] = copied
++        self._history.append({"label": snap_label})
++        return snap_label
++
++    def rollback(self, label: str) -> ConfigData:
++        """Rollback current configuration to a previous snapshot."""
++        if label not in self._snapshots:
++            raise ConfigError(f"Snapshot label '{label}' not found.")
++        self._data = copy.deepcopy(self._snapshots[label])
++        return self._data
++
++    def get_history(self) -> List[Dict[str, Any]]:
++        """Return history of all snapshots."""
++        return list(self._history)
++
++    def get_diff(self, label_a: str, label_b: str) -> List[str]:
++        """Compute changed top-level keys between two snapshots."""
++        if label_a not in self._snapshots:
++            raise ConfigError(f"Snapshot label '{label_a}' not found.")
++        if label_b not in self._snapshots:
++            raise ConfigError(f"Snapshot label '{label_b}' not found.")
++
++        data_a = self._snapshots[label_a]
++        data_b = self._snapshots[label_b]
++
++        if isinstance(data_a, dict) and isinstance(data_b, dict):
++            keys = set(data_a.keys()) | set(data_b.keys())
++            diffs = []
++            for k in sorted(keys):
++                if data_a.get(k) != data_b.get(k):
++                    diffs.append(k)
++            return diffs
++
++        if data_a != data_b:
++            return ["<dataset_changed>"]
++        return []

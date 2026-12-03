@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}Validation &middot; Coding Task Factory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Auto-Checker Validation</h1>
+    <p class="page-subtitle">Verification funnel, rejection breakdown by check stage, and rejected task inspection.</p>
+  </div>
+  <form id="revalidate-form" method="post" action="/validation/run">
+    <button
+      id="revalidate-btn"
+      class="btn btn-primary"
+      type="submit"
+      {% if status.running %}disabled{% endif %}
+    >
+      {% if status.running %}Validating...{% else %}Re-validate all{% endif %}
+    </button>
+  </form>
+</div>
+
+<section
+  id="validation-status-banner"
+  class="card"
+  style="margin-bottom: var(--space-5); {% if not status.running and status.stage == 'idle' %}display: none;{% endif %}"
+>
+  <div class="row-between">
+    <div>
+      <strong id="status-stage-label">{{ status.stage | upper }}</strong>
+      <span id="status-message" class="text-muted" style="margin-left: var(--space-2);">{{ status.message }}</span>
+    </div>
+    <span id="status-progress" class="mono">{{ status.done }} / {{ status.total }}</span>
+  </div>
+</section>
+
+<div class="grid grid-4" style="margin-bottom: var(--space-5);">
+  <div class="card stat-card">
+    <div class="stat-label">Generated</div>
+    <div class="stat-value">{{ summary.generated }}</div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-label">Verified</div>
+    <div class="stat-value" style="color: var(--ok-fg);">{{ summary.verified }}</div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-label">Rejected</div>
+    <div class="stat-value" style="color: var(--fail-fg);">{{ summary.rejected }}</div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-label">Pass Rate</div>
+    <div class="stat-value">{{ summary.pass_rate }}%</div>
+  </div>
+</div>
+
+<div class="stack">
+  <section class="card" style="padding: 0; overflow: hidden;">
+    <div class="card-header" style="padding: var(--space-4) var(--space-5) var(--space-3); margin-bottom: 0;">
+      <h2 class="card-title">Rejections by Validation Stage</h2>
+      <span class="text-muted">6-stage Auto-Checker breakdown</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Check Description</th>
+            <th>Rejected Count</th>
+            <th>Share of Rejections</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in stage_rows %}
+          <tr>
+            <td>
+              <a href="/validation?stage={{ row.stage }}{% if filters.repo %}&repo={{ filters.repo }}{% endif %}">
+                <span class="badge {% if row.count > 0 %}badge-fail{% else %}badge-muted{% endif %} mono">{{ row.stage }}</span>
+              </a>
+            </td>
+            <td>{{ row.label }}</td>
+            <td class="mono">{{ row.count }}</td>
+            <td class="mono text-muted">{{ row.share_pct }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Rejected Tasks ({{ rejected_tasks | length }} of {{ all_rejected_count }})</h2>
+    </div>
+    <form class="filters-bar" method="get" action="/validation">
+      <div class="filter-field">
+        <label class="filter-label" for="filter-stage">Stage</label>
+        <select class="select" id="filter-stage" name="stage">
+          <option value="">All stages</option>
+          {% for stage in stages %}
+          <option value="{{ stage }}" {% if filters.stage == stage %}selected{% endif %}>{{ stage }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label" for="filter-repo">Repo</label>
+        <select class="select" id="filter-repo" name="repo">
+          <option value="">All repos</option>
+          {% for repo_name in repos %}
+          <option value="{{ repo_name }}" {% if filters.repo == repo_name %}selected{% endif %}>{{ repo_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div style="display: flex; gap: var(--space-2);">
+        <button class="btn btn-primary" type="submit">Filter</button>
+        <a class="btn btn-secondary" href="/validation">Reset</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" style="padding: 0; overflow: hidden;">
+    {% if rejected_tasks %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Task ID</th>
+            <th>Repo</th>
+            <th>Difficulty</th>
+            <th>Stage</th>
+            <th>Reason</th>
+            <th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in rejected_tasks %}
+          <tr>
+            <td class="mono"><a href="/tasks/{{ item.task_id }}">{{ item.task_id }}</a></td>
+            <td class="mono">{{ item.repo }}</td>
+            <td><span class="badge badge-{{ item.difficulty }}">{{ item.difficulty }}</span></td>
+            <td><span class="badge badge-fail mono">{{ item.stage }}</span></td>
+            <td>{{ item.reason }}</td>
+            <td class="mono text-muted" style="font-size: 0.8rem;">{{ item.timestamp[:19] if item.timestamp else "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>No rejected tasks match the current filters.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var form = document.getElementById("revalidate-form");
+    var btn = document.getElementById("revalidate-btn");
+    var banner = document.getElementById("validation-status-banner");
+    var stageEl = document.getElementById("status-stage-label");
+    var msgEl = document.getElementById("status-message");
+    var progEl = document.getElementById("status-progress");
+    var pollTimer = null;
+
+    function renderStatus(data) {
+      if (!banner) return;
+      banner.style.display = "block";
+      stageEl.textContent = (data.stage || "idle").toUpperCase();
+      msgEl.textContent = data.message || "";
+      progEl.textContent = (data.done || 0) + " / " + (data.total || 0);
+      if (data.running) {
+        btn.disabled = true;
+        btn.textContent = "Validating...";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Re-validate all";
+      }
+    }
+
+    function pollStatus(reloadOnFinish) {
+      fetch("/api/validation/status", { headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          renderStatus(data);
+          if (data.running) {
+            pollTimer = setTimeout(function () { pollStatus(true); }, 700);
+          } else if (reloadOnFinish) {
+            window.location.reload();
+          }
+        })
+        .catch(function () {
+          btn.disabled = false;
+          btn.textContent = "Re-validate all";
+        });
+    }
+
+    if (form) {
+      form.addEventListener("submit", function (evt) {
+        evt.preventDefault();
+        if (pollTimer) clearTimeout(pollTimer);
+        btn.disabled = true;
+        btn.textContent = "Starting...";
+        fetch("/validation/run", {
+          method: "POST",
+          headers: {
+            "X-Requested-With": "fetch",
+            "Accept": "application/json"
+          }
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (payload) {
+            if (payload.status) {
+              renderStatus(payload.status);
+            }
+            pollStatus(true);
+          })
+          .catch(function () {
+            btn.disabled = false;
+            btn.textContent = "Re-validate all";
+          });
+      });
+    }
+
+    {% if status.running %}
+    pollStatus(true);
+    {% endif %}
+  })();
+</script>
+{% endblock %}

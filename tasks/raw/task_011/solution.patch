@@ -1,0 +1,26 @@
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..e57b6b6 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -1,5 +1,7 @@
+ """In-memory task manager for creating, completing, and listing tasks."""
+ 
++import csv
++import io
+ from typing import Dict, Iterable, List, Optional
+ 
+ from src.models import VALID_PRIORITIES, Task, TodoError
+@@ -77,3 +79,13 @@ class TaskManager:
+         total = len(self._tasks)
+         done_count = sum(1 for t in self._tasks.values() if t.done)
+         return {"total": total, "done": done_count, "open": total - done_count}
++
++    def export_csv(self) -> str:
++        """Export all tasks as a CSV formatted string."""
++        output = io.StringIO()
++        writer = csv.writer(output)
++        writer.writerow(["id", "title", "priority", "done", "tags"])
++        for task in self._tasks.values():
++            tag_str = ";".join(task.tags)
++            writer.writerow([task.id, task.title, task.priority, task.done, tag_str])
++        return output.getvalue()

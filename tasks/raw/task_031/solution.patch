@@ -1,0 +1,78 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..76eff33 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,10 +2,11 @@
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.validator import ConditionalRule, FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
++    "ConditionalRule",
+     "FieldRule",
+     "ValidationError",
+     "load_config",
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..a74655d 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -19,6 +19,16 @@ class FieldRule:
+     allow_empty: bool = False
+ 
+ 
++@dataclass(frozen=True)
++class ConditionalRule:
++    """Rule specifying conditional requirements or exclusions based on field values."""
++
++    field: str
++    is_equal: Any
++    required_fields: Sequence[str] = ()
++    forbidden_fields: Sequence[str] = ()
++
++
+ def _coerce_value(field: str, raw: Any, target_type: Type[Any]) -> Any:
+     """Coerce a raw value (typically from JSON or CSV) into target_type."""
+     if target_type is bool:
+@@ -60,6 +70,7 @@ def validate_record(
+     record: Dict[str, Any],
+     schema: Dict[str, FieldRule],
+     allow_extra: bool = False,
++    conditional_rules: Optional[Iterable[ConditionalRule]] = None,
+ ) -> Dict[str, Any]:
+     """Validate and normalize a single configuration dictionary against schema."""
+     if not isinstance(record, dict):
+@@ -105,6 +116,19 @@ def validate_record(
+             )
+         normalized[field_name] = value
+ 
++    if conditional_rules is not None:
++        for cond in conditional_rules:
++            cond_val = normalized.get(cond.field) or record.get(cond.field)
++            if cond_val == cond.is_equal:
++                for req_f in cond.required_fields:
++                    val = normalized.get(req_f)
++                    if val is None:
++                        raise ValidationError(req_f, "Missing required conditional field.")
++                for forb_f in cond.forbidden_fields:
++                    val = normalized.get(forb_f)
++                    if val is not None:
++                        raise ValidationError(forb_f, "Field is forbidden under current conditions.")
++
+     return normalized
+ 
+ 
+@@ -112,6 +136,10 @@ def validate_records(
+     records: Iterable[Dict[str, Any]],
+     schema: Dict[str, FieldRule],
+     allow_extra: bool = False,
++    conditional_rules: Optional[Iterable[ConditionalRule]] = None,
+ ) -> List[Dict[str, Any]]:
+     """Validate and normalize a sequence of configuration dictionaries."""
+-    return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++    return [
++        validate_record(rec, schema, allow_extra=allow_extra, conditional_rules=conditional_rules)
++        for rec in records
++    ]

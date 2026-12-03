@@ -1,0 +1,191 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..74bab82 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -1,6 +1,6 @@
+ """Shopping cart management operations."""
+ 
+-from typing import Dict, List, Optional
++from typing import Dict, List, Optional, Any
+ 
+ from src.models import CartError, CartItem, Product
+ 
+@@ -11,6 +11,8 @@ class ShoppingCart:
+     def __init__(self) -> None:
+         """Initialize an empty shopping cart."""
+         self._items: Dict[str, CartItem] = {}
++        self._promotion_rules: Dict[str, Dict[str, Any]] = {}
++        self._handling_fee: float = 0.0
+ 
+     def add_item(self, product: Product, quantity: int = 1) -> CartItem:
+         """Add a product to the cart or increment its quantity if already present."""
+@@ -81,3 +83,56 @@ class ShoppingCart:
+     def clear(self) -> None:
+         """Remove all items from the cart."""
+         self._items.clear()
++        self._promotion_rules.clear()
++        self._handling_fee = 0.0
++
++    def add_promotion_rule(
++        self,
++        rule_id: str,
++        rule_type: str,
++        target_sku: Optional[str] = None,
++        target_category: Optional[str] = None,
++        threshold: float = 0.0,
++        value: float = 0.0,
++    ) -> None:
++        """Add a promotion rule to the cart."""
++        if not rule_id or not rule_id.strip():
++            raise CartError("rule_id must be a non-empty string.")
++        valid_types = {"category_discount", "sku_fixed_discount"}
++        if rule_type not in valid_types:
++            raise CartError(f"Invalid rule_type '{rule_type}'.")
++        if threshold < 0 or value < 0:
++            raise CartError("Threshold and value cannot be negative.")
++        if rule_type == "category_discount" and not target_category:
++            raise CartError("target_category is required for category_discount.")
++        if rule_type == "sku_fixed_discount" and not target_sku:
++            raise CartError("target_sku is required for sku_fixed_discount.")
++
++        self._promotion_rules[rule_id] = {
++            "rule_id": rule_id,
++            "rule_type": rule_type,
++            "target_sku": target_sku,
++            "target_category": target_category,
++            "threshold": threshold,
++            "value": value,
++        }
++
++    def remove_promotion_rule(self, rule_id: str) -> None:
++        """Remove a promotion rule by its ID."""
++        if rule_id not in self._promotion_rules:
++            raise CartError(f"Promotion rule '{rule_id}' not found.")
++        del self._promotion_rules[rule_id]
++
++    def list_promotion_rules(self) -> List[Dict[str, Any]]:
++        """Return a list of all active promotion rules."""
++        return list(self._promotion_rules.values())
++
++    def set_handling_fee(self, fee: float) -> None:
++        """Set the cart handling fee."""
++        if fee < 0:
++            raise CartError("Handling fee cannot be negative.")
++        self._handling_fee = round(fee, 2)
++
++    def get_handling_fee(self) -> float:
++        """Return the cart handling fee."""
++        return self._handling_fee
+diff --git a/src/models.py b/src/models.py
+index e97b657..dfecea9 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -1,6 +1,6 @@
+ """Data models and exceptions for the shopping cart."""
+ 
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ 
+ 
+ class CartError(ValueError):
+@@ -14,6 +14,7 @@ class Product:
+     sku: str
+     name: str
+     unit_price: float
++    category: str = "general"
+ 
+     def __post_init__(self) -> None:
+         if not self.sku or not self.sku.strip():
+@@ -22,6 +23,8 @@ class Product:
+             raise CartError("Product name must be a non-empty string.")
+         if self.unit_price < 0:
+             raise CartError("Product unit_price cannot be negative.")
++        if not self.category or not self.category.strip():
++            raise CartError("Product category must be a non-empty string.")
+ 
+ 
+ @dataclass
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..6150f43 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import Tuple
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -22,16 +23,46 @@ def calculate_tax(amount: float, tax_rate: float) -> float:
+     return round(amount * tax_rate, 2)
+ 
+ 
++def _compute_adjustments(cart: ShoppingCart) -> Tuple[float, list]:
++    sub = cart.subtotal()
++    promo_discount_total = 0.0
++    promo_descriptions = []
++
++    for rule in cart.list_promotion_rules():
++        rtype = rule["rule_type"]
++        val = rule["value"]
++        if rtype == "category_discount":
++            cat = rule["target_category"]
++            thresh = rule["threshold"]
++            cat_sub = sum(item.line_total for item in cart.items() if item.product.category == cat)
++            if cat_sub >= thresh:
++                disc = round(cat_sub * (val / 100.0), 2)
++                promo_discount_total += disc
++                promo_descriptions.append(f"Promotion ({rule['rule_id']}): -${disc:.2f}")
++        elif rtype == "sku_fixed_discount":
++            sku = rule["target_sku"]
++            item = cart.get_item(sku)
++            if item:
++                disc = round(min(val * item.quantity, item.line_total), 2)
++                promo_discount_total += disc
++                promo_descriptions.append(f"Promotion ({rule['rule_id']}): -${disc:.2f}")
++
++    return round(promo_discount_total, 2), promo_descriptions
++
++
+ def calculate_total(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
+ ) -> float:
+-    """Compute final cart total after applying percentage discount and then tax."""
++    """Compute final cart total after applying percentage discount, promotion rules, handling fee, and tax."""
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+-    tax = calculate_tax(discounted, tax_rate)
+-    return round(discounted + tax, 2)
++    promo_disc, _ = _compute_adjustments(cart)
++    after_promo = max(0.0, round(discounted - promo_disc, 2))
++    after_fee = round(after_promo + cart.get_handling_fee(), 2)
++    tax = calculate_tax(after_fee, tax_rate)
++    return round(after_fee + tax, 2)
+ 
+ 
+ def format_receipt(
+@@ -51,11 +82,20 @@ def format_receipt(
+             )
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+-    tax = calculate_tax(discounted, tax_rate)
+-    total = round(discounted + tax, 2)
++    promo_disc, promo_lines = _compute_adjustments(cart)
++    after_promo = max(0.0, round(discounted - promo_disc, 2))
++    handling_fee = cart.get_handling_fee()
++    after_fee = round(after_promo + handling_fee, 2)
++    tax = calculate_tax(after_fee, tax_rate)
++    total = round(after_fee + tax, 2)
++
+     lines.append(f"Subtotal: ${sub:.2f}")
+     if discount_percent > 0:
+         lines.append(f"Discount ({discount_percent:.1f}%): -${sub - discounted:.2f}")
++    for pline in promo_lines:
++        lines.append(pline)
++    if handling_fee > 0:
++        lines.append(f"Handling Fee: ${handling_fee:.2f}")
+     if tax_rate > 0:
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")

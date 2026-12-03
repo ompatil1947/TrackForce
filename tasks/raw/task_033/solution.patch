@@ -1,0 +1,125 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..424b755 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -11,6 +11,7 @@ class ShoppingCart:
+     def __init__(self) -> None:
+         """Initialize an empty shopping cart."""
+         self._items: Dict[str, CartItem] = {}
++        self._gift_wrapped: Dict[str, bool] = {}
+ 
+     def add_item(self, product: Product, quantity: int = 1) -> CartItem:
+         """Add a product to the cart or increment its quantity if already present."""
+@@ -26,6 +27,7 @@ class ShoppingCart:
+             return existing
+         item = CartItem(product=product, quantity=quantity)
+         self._items[product.sku] = item
++        self._gift_wrapped[product.sku] = False
+         return item
+ 
+     def remove_item(self, sku: str, quantity: Optional[int] = None) -> None:
+@@ -34,6 +36,7 @@ class ShoppingCart:
+             raise CartError(f"SKU '{sku}' is not in the cart.")
+         if quantity is None:
+             del self._items[sku]
++            self._gift_wrapped.pop(sku, None)
+             return
+         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+             raise CartError("Quantity to remove must be a positive integer.")
+@@ -44,6 +47,7 @@ class ShoppingCart:
+             )
+         if quantity == existing.quantity:
+             del self._items[sku]
++            self._gift_wrapped.pop(sku, None)
+         else:
+             existing.quantity -= quantity
+ 
+@@ -55,6 +59,7 @@ class ShoppingCart:
+             raise CartError("Updated quantity must be a non-negative integer.")
+         if quantity == 0:
+             del self._items[sku]
++            self._gift_wrapped.pop(sku, None)
+         else:
+             self._items[sku].quantity = quantity
+ 
+@@ -81,3 +86,28 @@ class ShoppingCart:
+     def clear(self) -> None:
+         """Remove all items from the cart."""
+         self._items.clear()
++        self._gift_wrapped.clear()
++
++    def set_gift_wrap(self, sku: str, wrapped: bool) -> None:
++        """Set gift wrap status for an item in the cart."""
++        if sku not in self._items:
++            raise CartError(f"SKU '{sku}' is not in the cart.")
++        if not isinstance(wrapped, bool):
++            raise CartError("Gift wrap status must be a boolean.")
++        self._gift_wrapped[sku] = wrapped
++
++    def is_gift_wrapped(self, sku: str) -> bool:
++        """Return whether an item in the cart is gift wrapped."""
++        if sku not in self._items:
++            raise CartError(f"SKU '{sku}' is not in the cart.")
++        return self._gift_wrapped.get(sku, False)
++
++    def gift_wrap_subtotal(self, fee_per_item: float = 2.50) -> float:
++        """Calculate total gift wrap fee based on wrapped items and quantity."""
++        if isinstance(fee_per_item, bool) or not isinstance(fee_per_item, (int, float)) or fee_per_item < 0:
++            raise CartError("fee_per_item must be a non-negative number.")
++        total_fee = 0.0
++        for sku, wrapped in self._gift_wrapped.items():
++            if wrapped and sku in self._items:
++                total_fee += self._items[sku].quantity * float(fee_per_item)
++        return round(total_fee, 2)
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..c503dfc 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -26,9 +26,12 @@ def calculate_total(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    gift_wrap_fee: float = 0.0,
+ ) -> float:
+-    """Compute final cart total after applying percentage discount and then tax."""
+-    sub = cart.subtotal()
++    """Compute final cart total after applying percentage discount and then tax, including gift wrap."""
++    if isinstance(gift_wrap_fee, bool) or not isinstance(gift_wrap_fee, (int, float)) or gift_wrap_fee < 0:
++        raise CartError("gift_wrap_fee must be a non-negative number.")
++    sub = cart.subtotal() + cart.gift_wrap_subtotal(gift_wrap_fee)
+     discounted = apply_discount(sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+     return round(discounted + tax, 2)
+@@ -38,8 +41,11 @@ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    gift_wrap_fee: float = 0.0,
+ ) -> str:
+-    """Format a human-readable multiline receipt for the given cart."""
++    """Format a human-readable multiline receipt for the given cart including gift wrap."""
++    if isinstance(gift_wrap_fee, bool) or not isinstance(gift_wrap_fee, (int, float)) or gift_wrap_fee < 0:
++        raise CartError("gift_wrap_fee must be a non-negative number.")
+     lines = ["=== RECEIPT ==="]
+     if cart.is_empty():
+         lines.append("(empty cart)")
+@@ -50,12 +56,17 @@ def format_receipt(
+                 f"${item.product.unit_price:.2f} = ${item.line_total:.2f}"
+             )
+     sub = cart.subtotal()
+-    discounted = apply_discount(sub, discount_percent)
++    gw_total = cart.gift_wrap_subtotal(gift_wrap_fee)
++    combined_sub = sub + gw_total
++    discounted = apply_discount(combined_sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+     total = round(discounted + tax, 2)
++
+     lines.append(f"Subtotal: ${sub:.2f}")
++    if gw_total > 0:
++        lines.append(f"Gift Wrapping: ${gw_total:.2f}")
+     if discount_percent > 0:
+-        lines.append(f"Discount ({discount_percent:.1f}%): -${sub - discounted:.2f}")
++        lines.append(f"Discount ({discount_percent:.1f}%): -${combined_sub - discounted:.2f}")
+     if tax_rate > 0:
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")

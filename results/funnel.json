@@ -1,0 +1,25 @@
+{
+  "generated": 61,
+  "verified": 35,
+  "rejected_by_stage": {
+    "old_tests_fail": 0,
+    "new_tests_pass_early": 1,
+    "solution_fail": 25,
+    "flaky": 0,
+    "apply_error": 0
+  },
+  "by_difficulty": {
+    "easy": {
+      "generated": 21,
+      "verified": 13
+    },
+    "medium": {
+      "generated": 20,
+      "verified": 10
+    },
+    "hard": {
+      "generated": 20,
+      "verified": 12
+    }
+  }
+}

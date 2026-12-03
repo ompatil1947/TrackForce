@@ -1,0 +1,133 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..292b667 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -78,6 +78,16 @@ class ShoppingCart:
+         """Return the pre-tax, pre-discount sum of all line totals."""
+         return round(sum(item.line_total for item in self._items.values()), 2)
+ 
++    def category_subtotal(self, category: str) -> float:
++        """Return pre-tax subtotal for items belonging to a given category."""
++        cat_lower = category.strip().lower()
++        return round(sum(item.line_total for item in self._items.values() if item.product.category.strip().lower() == cat_lower), 2)
++
++    def category_item_count(self, category: str) -> int:
++        """Return total quantity for items belonging to a given category."""
++        cat_lower = category.strip().lower()
++        return sum(item.quantity for item in self._items.values() if item.product.category.strip().lower() == cat_lower)
++
+     def clear(self) -> None:
+         """Remove all items from the cart."""
+         self._items.clear()
+diff --git a/src/models.py b/src/models.py
+index e97b657..dfecea9 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -1,6 +1,6 @@
+ """Data models and exceptions for the shopping cart."""
+ 
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ 
+ 
+ class CartError(ValueError):
+@@ -14,6 +14,7 @@ class Product:
+     sku: str
+     name: str
+     unit_price: float
++    category: str = "general"
+ 
+     def __post_init__(self) -> None:
+         if not self.sku or not self.sku.strip():
+@@ -22,6 +23,8 @@ class Product:
+             raise CartError("Product name must be a non-empty string.")
+         if self.unit_price < 0:
+             raise CartError("Product unit_price cannot be negative.")
++        if not self.category or not self.category.strip():
++            raise CartError("Product category must be a non-empty string.")
+ 
+ 
+ @dataclass
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..9665fa1 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import Dict, Optional, Tuple
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -22,14 +23,35 @@ def calculate_tax(amount: float, tax_rate: float) -> float:
+     return round(amount * tax_rate, 2)
+ 
+ 
++def apply_category_tiered_discount(
++    cart: ShoppingCart,
++    category_rules: Dict[str, Tuple[int, float]],
++) -> float:
++    """Apply category tiered discounts and return the adjusted subtotal."""
++    sub = cart.subtotal()
++    if not category_rules:
++        return sub
++
++    discount_total = 0.0
++    for cat, (min_qty, pct) in category_rules.items():
++        if not (0 <= pct <= 100):
++            raise CartError("Discount percent must be between 0 and 100.")
++        if cart.category_item_count(cat) >= min_qty:
++            cat_sub = cart.category_subtotal(cat)
++            discount_total += round(cat_sub * (pct / 100.0), 2)
++
++    return round(max(0.0, sub - discount_total), 2)
++
++
+ def calculate_total(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    category_rules: Optional[Dict[str, Tuple[int, float]]] = None,
+ ) -> float:
+-    """Compute final cart total after applying percentage discount and then tax."""
+-    sub = cart.subtotal()
+-    discounted = apply_discount(sub, discount_percent)
++    """Compute final cart total after applying category discounts, general percentage discount, and tax."""
++    tiered_sub = apply_category_tiered_discount(cart, category_rules or {})
++    discounted = apply_discount(tiered_sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+     return round(discounted + tax, 2)
+ 
+@@ -38,8 +60,9 @@ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    category_rules: Optional[Dict[str, Tuple[int, float]]] = None,
+ ) -> str:
+-    """Format a human-readable multiline receipt for the given cart."""
++    """Format a human-readable multiline receipt for the given cart with optional category tier discounts."""
+     lines = ["=== RECEIPT ==="]
+     if cart.is_empty():
+         lines.append("(empty cart)")
+@@ -50,12 +73,19 @@ def format_receipt(
+                 f"${item.product.unit_price:.2f} = ${item.line_total:.2f}"
+             )
+     sub = cart.subtotal()
+-    discounted = apply_discount(sub, discount_percent)
++    tiered_sub = apply_category_tiered_discount(cart, category_rules or {})
++    cat_discount_amount = round(sub - tiered_sub, 2)
++
++    discounted = apply_discount(tiered_sub, discount_percent)
++    gen_discount_amount = round(tiered_sub - discounted, 2)
+     tax = calculate_tax(discounted, tax_rate)
+     total = round(discounted + tax, 2)
++
+     lines.append(f"Subtotal: ${sub:.2f}")
++    if cat_discount_amount > 0:
++        lines.append(f"Category Discount: -${cat_discount_amount:.2f}")
+     if discount_percent > 0:
+-        lines.append(f"Discount ({discount_percent:.1f}%): -${sub - discounted:.2f}")
++        lines.append(f"Discount ({discount_percent:.1f}%): -${gen_discount_amount:.2f}")
+     if tax_rate > 0:
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")

@@ -1,0 +1,131 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..27ca2e9 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -21,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
+         help="Task priority",
+     )
+     add_p.add_argument("--tag", action="append", default=[], help="Optional tag (repeatable)")
++    add_p.add_argument("--due-date", default=None, help="Due date in YYYY-MM-DD format")
+ 
+     done_p = subparsers.add_parser("done", help="Mark a task as completed.")
+     done_p.add_argument("task_id", type=int, help="ID of task to mark done")
+@@ -33,6 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
++    list_p.add_argument("--due-date", default=None, help="Filter by due date (YYYY-MM-DD)")
++    list_p.add_argument("--sort", choices=["due_date", "priority", "id"], default=None, help="Sort tasks")
+ 
+     return parser
+ 
+@@ -45,7 +48,8 @@ def format_tasks(tasks: List[Task]) -> str:
+     for task in tasks:
+         box = "x" if task.done else " "
+         tag_str = f" [{', '.join(task.tags)}]" if task.tags else ""
+-        lines.append(f"[{box}] #{task.id} ({task.priority}) {task.title}{tag_str}")
++        due_str = f" (due: {task.due_date})" if task.due_date else ""
++        lines.append(f"[{box}] #{task.id} ({task.priority}) {task.title}{tag_str}{due_str}")
+     return "\n".join(lines)
+ 
+ 
+@@ -57,7 +61,7 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+ 
+     try:
+         if args.command == "add":
+-            task = mgr.add_task(args.title, priority=args.priority, tags=args.tag)
++            task = mgr.add_task(args.title, priority=args.priority, tags=args.tag, due_date=args.due_date)
+             print(f"Added #{task.id}: {task.title} ({task.priority})")
+         elif args.command == "done":
+             task = mgr.mark_done(args.task_id)
+@@ -71,7 +75,7 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = True
+             elif args.open:
+                 done_filter = False
+-            tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
++            tasks = mgr.list_tasks(done=done_filter, priority=args.priority, due_date=args.due_date, sort_by=args.sort)
+             print(format_tasks(tasks))
+     except TodoError as exc:
+         print(f"Error: {exc}")
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..0999bc6 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -18,6 +18,7 @@ class TaskManager:
+         title: str,
+         priority: str = "medium",
+         tags: Optional[Iterable[str]] = None,
++        due_date: Optional[str] = None,
+     ) -> Task:
+         """Create a new task, assign a unique ID, and return it."""
+         task = Task(
+@@ -26,6 +27,7 @@ class TaskManager:
+             priority=priority,
+             done=False,
+             tags=tuple(tags) if tags is not None else (),
++            due_date=due_date,
+         )
+         self._tasks[task.id] = task
+         self._next_id += 1
+@@ -59,8 +61,10 @@ class TaskManager:
+         self,
+         done: Optional[bool] = None,
+         priority: Optional[str] = None,
++        due_date: Optional[str] = None,
++        sort_by: Optional[str] = None,
+     ) -> List[Task]:
+-        """List tasks optionally filtered by completion state and/or priority."""
++        """List tasks optionally filtered by completion state, priority, and/or due date."""
+         if priority is not None and priority not in VALID_PRIORITIES:
+             raise TodoError(
+                 f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."
+@@ -70,6 +74,17 @@ class TaskManager:
+             result = [t for t in result if t.done is done]
+         if priority is not None:
+             result = [t for t in result if t.priority == priority]
++        if due_date is not None:
++            result = [t for t in result if t.due_date == due_date]
++
++        if sort_by == "due_date":
++            result.sort(key=lambda t: (t.due_date is None, t.due_date, t.id))
++        elif sort_by == "priority":
++            priority_order = {"high": 0, "medium": 1, "low": 2}
++            result.sort(key=lambda t: (priority_order.get(t.priority, 1), t.id))
++        elif sort_by == "id" or sort_by is None:
++            result.sort(key=lambda t: t.id)
++
+         return result
+ 
+     def summary(self) -> Dict[str, int]:
+diff --git a/src/models.py b/src/models.py
+index 9ad6cf0..2cf7704 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -1,7 +1,8 @@
+ """Task data models and validation exceptions."""
+ 
+ from dataclasses import dataclass, field
+-from typing import Tuple
++from datetime import datetime
++from typing import Optional, Tuple
+ 
+ VALID_PRIORITIES = ("low", "medium", "high")
+ 
+@@ -19,6 +20,7 @@ class Task:
+     priority: str = "medium"
+     done: bool = False
+     tags: Tuple[str, ...] = field(default_factory=tuple)
++    due_date: Optional[str] = None
+ 
+     def __post_init__(self) -> None:
+         if not isinstance(self.title, str) or not self.title.strip():
+@@ -29,3 +31,9 @@ class Task:
+                 f"Invalid priority '{self.priority}'. Expected one of {VALID_PRIORITIES}."
+             )
+         self.tags = tuple(tag.strip() for tag in self.tags if tag and tag.strip())
++        if self.due_date is not None:
++            self.due_date = self.due_date.strip()
++            try:
++                datetime.strptime(self.due_date, "%Y-%m-%d")
++            except ValueError:
++                raise TodoError("Due date must be in YYYY-MM-DD format.")

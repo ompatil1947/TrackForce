@@ -1,0 +1,92 @@
+diff --git a/src/loader.py b/src/loader.py
+index 8f7cbf9..fff5b2f 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -5,7 +5,8 @@ import json
+ from pathlib import Path
+ from typing import Any, Dict, List, Union
+ 
+-from src.errors import ConfigError
++from src.errors import ConfigError, ValidationError
++from src.validator import annotate_record, annotate_records
+ 
+ PathLike = Union[str, Path]
+ 
+@@ -57,3 +58,23 @@ def load_config(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     if suffix == ".csv":
+         return load_csv(file_path)
+     raise ConfigError(f"Unsupported config format '{suffix}'. Expected .json or .csv.")
++
++
++def load_and_tag_config(
++    path: PathLike,
++    tags: Dict[str, str],
++    prefix: str = "_meta_",
++) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
++    """Load a configuration file and apply metadata tags to the records or object."""
++    config_data = load_config(path)
++    if isinstance(config_data, dict):
++        try:
++            return annotate_record(config_data, tags, prefix=prefix)
++        except ValidationError as exc:
++            raise ConfigError(f"Failed to tag configuration object: {exc.message}") from exc
++    elif isinstance(config_data, list):
++        try:
++            return annotate_records(config_data, tags, prefix=prefix)
++        except ValidationError as exc:
++            raise ConfigError(f"Failed to tag configuration records: {exc.message}") from exc
++    return config_data
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..3f81dac 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -1,7 +1,7 @@
+ """Schema validation and type coercion for configuration records."""
+ 
+ from dataclasses import dataclass
+-from typing import Any, Dict, Iterable, List, Optional, Sequence, Type
++from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Type, Union
+ 
+ from src.errors import ValidationError
+ 
+@@ -115,3 +115,40 @@ def validate_records(
+ ) -> List[Dict[str, Any]]:
+     """Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def annotate_record(
++    record: Dict[str, Any],
++    tags: Dict[str, str],
++    prefix: str = "_meta_",
++) -> Dict[str, Any]:
++    """Inject metadata tags into a record dictionary with a given prefix."""
++    if not isinstance(record, dict):
++        raise ValidationError("<record>", "Record must be a dictionary.")
++    if not isinstance(tags, dict):
++        raise ValidationError("<tags>", "Tags must be a dictionary.")
++
++    annotated = dict(record)
++    for tag_key, tag_val in tags.items():
++        annotated[f"{prefix}{tag_key}"] = tag_val
++    return annotated
++
++
++def annotate_records(
++    records: Iterable[Dict[str, Any]],
++    tags_provider: Union[Dict[str, str], Callable[[Dict[str, Any]], Dict[str, str]]],
++    prefix: str = "_meta_",
++) -> List[Dict[str, Any]]:
++    """Annotate a sequence of configuration records with static or callable-derived tags."""
++    results: List[Dict[str, Any]] = []
++    for rec in records:
++        if not isinstance(rec, dict):
++            raise ValidationError("<record>", "Record must be a dictionary.")
++        if callable(tags_provider):
++            resolved_tags = tags_provider(rec)
++        elif isinstance(tags_provider, dict):
++            resolved_tags = tags_provider
++        else:
++            raise ValidationError("<tags_provider>", "Tags provider must be a dict or callable.")
++        results.append(annotate_record(rec, resolved_tags, prefix=prefix))
++    return results

@@ -1,0 +1,23 @@
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..8d4957d 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -77,3 +77,18 @@ class TaskManager:
+         total = len(self._tasks)
+         done_count = sum(1 for t in self._tasks.values() if t.done)
+         return {"total": total, "done": done_count, "open": total - done_count}
++
++    def deduplicate_tasks(self) -> List[Task]:
++        """Remove tasks with duplicate titles (case-insensitive), keeping the oldest ID and returning removed tasks."""
++        seen_titles = set()
++        removed_tasks = []
++        # Sort tasks by ID to ensure we keep the oldest task first
++        sorted_tasks = sorted(self._tasks.values(), key=lambda t: t.id)
++        for task in sorted_tasks:
++            normalized_title = task.title.strip().lower()
++            if normalized_title in seen_titles:
++                del self._tasks[task.id]
++                removed_tasks.append(task)
++            else:
++                seen_titles.add(normalized_title)
++        return removed_tasks

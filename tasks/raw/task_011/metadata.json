@@ -1,0 +1,12 @@
+{
+  "task_id": "task_011",
+  "repo": "todo_cli",
+  "repo_version": "5510407439088f551310afd75b31f34ffadf9e386c847990f7087bb810fc11b4",
+  "difficulty": "easy",
+  "seed": 0,
+  "generator_model": "gemini-3.5-flash-lite",
+  "required_functions": [
+    "TaskManager.export_csv"
+  ],
+  "test_file_target": "tests/test_feature.py"
+}

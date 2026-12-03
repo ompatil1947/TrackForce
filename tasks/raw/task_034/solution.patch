@@ -1,0 +1,135 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index 6b31ad5..9528821 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,12 +1,13 @@
+ """Shopping cart package."""
+ 
+ from src.cart import ShoppingCart
+-from src.models import CartError, CartItem, Product
++from src.models import CartError, CartItem, GiftCard, Product
+ from src.pricing import apply_discount, calculate_tax, calculate_total, format_receipt
+ 
+ __all__ = [
+     "CartError",
+     "CartItem",
++    "GiftCard",
+     "Product",
+     "ShoppingCart",
+     "apply_discount",
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..84f5b27 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -2,7 +2,7 @@
+ 
+ from typing import Dict, List, Optional
+ 
+-from src.models import CartError, CartItem, Product
++from src.models import CartError, CartItem, GiftCard, Product
+ 
+ 
+ class ShoppingCart:
+@@ -11,6 +11,7 @@ class ShoppingCart:
+     def __init__(self) -> None:
+         """Initialize an empty shopping cart."""
+         self._items: Dict[str, CartItem] = {}
++        self._gift_cards: Dict[str, GiftCard] = {}
+ 
+     def add_item(self, product: Product, quantity: int = 1) -> CartItem:
+         """Add a product to the cart or increment its quantity if already present."""
+@@ -78,6 +79,29 @@ class ShoppingCart:
+         """Return the pre-tax, pre-discount sum of all line totals."""
+         return round(sum(item.line_total for item in self._items.values()), 2)
+ 
++    def apply_gift_card(self, gift_card: GiftCard) -> None:
++        """Apply a gift card to the cart."""
++        if gift_card.code in self._gift_cards:
++            raise CartError(f"Gift card '{gift_card.code}' is already applied.")
++        if gift_card.balance <= 0:
++            raise CartError("Gift card balance must be positive to be applied.")
++        self._gift_cards[gift_card.code] = gift_card
++
++    def remove_gift_card(self, code: str) -> None:
++        """Remove an applied gift card by code."""
++        if code not in self._gift_cards:
++            raise CartError(f"Gift card '{code}' is not applied to the cart.")
++        del self._gift_cards[code]
++
++    def gift_cards(self) -> List[GiftCard]:
++        """Return a list of all applied gift cards."""
++        return list(self._gift_cards.values())
++
++    def gift_card_balance_total(self) -> float:
++        """Return the sum of all applied gift card balances."""
++        return round(sum(gc.balance for gc in self._gift_cards.values()), 2)
++
+     def clear(self) -> None:
+-        """Remove all items from the cart."""
++        """Remove all items and gift cards from the cart."""
+         self._items.clear()
++        self._gift_cards.clear()
+diff --git a/src/models.py b/src/models.py
+index e97b657..66cc297 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -24,6 +24,20 @@ class Product:
+             raise CartError("Product unit_price cannot be negative.")
+ 
+ 
++@dataclass(frozen=True)
++class GiftCard:
++    """Represents a redeemable gift card with a monetary balance."""
++
++    code: str
++    balance: float
++
++    def __post_init__(self) -> None:
++        if not self.code or not self.code.strip():
++            raise CartError("Gift card code must be a non-empty string.")
++        if self.balance < 0:
++            raise CartError("Gift card balance cannot be negative.")
++
++
+ @dataclass
+ class CartItem:
+     """Represents a line item in a shopping cart with a positive quantity."""
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..bf4ebff 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -27,11 +27,14 @@ def calculate_total(
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
+ ) -> float:
+-    """Compute final cart total after applying percentage discount and then tax."""
++    """Compute final cart total after applying percentage discount, tax, and gift cards."""
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+-    return round(discounted + tax, 2)
++    gross_total = round(discounted + tax, 2)
++    gc_total = cart.gift_card_balance_total()
++    final_total = max(0.0, round(gross_total - gc_total, 2))
++    return final_total
+ 
+ 
+ def format_receipt(
+@@ -52,11 +55,16 @@ def format_receipt(
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+-    total = round(discounted + tax, 2)
++    gross_total = round(discounted + tax, 2)
++    gc_total = cart.gift_card_balance_total()
++    total = max(0.0, round(gross_total - gc_total, 2))
++
+     lines.append(f"Subtotal: ${sub:.2f}")
+     if discount_percent > 0:
+         lines.append(f"Discount ({discount_percent:.1f}%): -${sub - discounted:.2f}")
+     if tax_rate > 0:
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
++    for gc in cart.gift_cards():
++        lines.append(f"Gift Card ({gc.code}): -${min(gross_total, gc.balance):.2f}")
+     lines.append(f"Total: ${total:.2f}")
+     return "\n".join(lines)

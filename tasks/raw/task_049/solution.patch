@@ -1,0 +1,100 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..ff74709 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -11,11 +11,45 @@ class ShoppingCart:
+     def __init__(self) -> None:
+         """Initialize an empty shopping cart."""
+         self._items: Dict[str, CartItem] = {}
++        self._max_items: Optional[int] = None
++        self._limit_type: str = "total_units"
++
++    def set_item_limit(self, max_items: Optional[int], limit_type: str = "total_units") -> None:
++        """Set a maximum limit on the cart items or SKUs."""
++        if limit_type not in ("total_units", "unique_skus"):
++            raise CartError("limit_type must be either 'total_units' or 'unique_skus'.")
++        if max_items is not None:
++            if isinstance(max_items, bool) or not isinstance(max_items, int) or max_items <= 0:
++                raise CartError("max_items must be a positive integer or None.")
++        self._max_items = max_items
++        self._limit_type = limit_type
++
++    def _check_limit(self, sku_to_add: str, qty_to_add: int) -> None:
++        """Check if adding or updating items would violate the configured limit."""
++        if self._max_items is None:
++            return
++
++        if self._limit_type == "total_units":
++            current_total = self.item_count()
++            # If SKU already exists, adding quantity increases existing, otherwise new SKUs add qty
++            if sku_to_add in self._items:
++                projected = current_total + qty_to_add
++            else:
++                projected = current_total + qty_to_add
++            if projected > self._max_items:
++                raise CartError(f"Cart total units limit of {self._max_items} would be exceeded.")
++        elif self._limit_type == "unique_skus":
++            current_skus = set(self._items.keys())
++            if sku_to_add not in current_skus:
++                projected_skus = len(current_skus) + 1
++                if projected_skus > self._max_items:
++                    raise CartError(f"Cart unique SKUs limit of {self._max_items} would be exceeded.")
+ 
+     def add_item(self, product: Product, quantity: int = 1) -> CartItem:
+         """Add a product to the cart or increment its quantity if already present."""
+         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+             raise CartError("Quantity to add must be a positive integer.")
++        self._check_limit(product.sku, quantity)
+         if product.sku in self._items:
+             existing = self._items[product.sku]
+             if existing.product.unit_price != product.unit_price:
+@@ -56,6 +90,10 @@ class ShoppingCart:
+         if quantity == 0:
+             del self._items[sku]
+         else:
++            old_qty = self._items[sku].quantity
++            diff = quantity - old_qty
++            if diff > 0:
++                self._check_limit(sku, diff)
+             self._items[sku].quantity = quantity
+ 
+     def get_item(self, sku: str) -> Optional[CartItem]:
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..fd023ae 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -22,12 +22,26 @@ def calculate_tax(amount: float, tax_rate: float) -> float:
+     return round(amount * tax_rate, 2)
+ 
+ 
++def validate_cart_limits(cart: ShoppingCart) -> bool:
++    """Validate that the cart respects its configured item limits."""
++    if cart._max_items is None:
++        return True
++    if cart._limit_type == "total_units":
++        if cart.item_count() > cart._max_items:
++            raise CartError(f"Cart exceeds total units limit of {cart._max_items}.")
++    elif cart._limit_type == "unique_skus":
++        if len(cart.items()) > cart._max_items:
++            raise CartError(f"Cart exceeds unique SKUs limit of {cart._max_items}.")
++    return True
++
++
+ def calculate_total(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
+ ) -> float:
+     """Compute final cart total after applying percentage discount and then tax."""
++    validate_cart_limits(cart)
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+@@ -40,6 +54,7 @@ def format_receipt(
+     discount_percent: float = 0.0,
+ ) -> str:
+     """Format a human-readable multiline receipt for the given cart."""
++    validate_cart_limits(cart)
+     lines = ["=== RECEIPT ==="]
+     if cart.is_empty():
+         lines.append("(empty cart)")

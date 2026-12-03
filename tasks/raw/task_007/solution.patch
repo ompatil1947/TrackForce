@@ -1,0 +1,140 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..c496699 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,16 +1,25 @@
+ """Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+-from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.loader import (
++    expand_environment_variables,
++    load_config,
++    load_config_with_env,
++    load_csv,
++    load_json,
++)
++from src.validator import FieldRule, describe_schema, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "expand_environment_variables",
+     "load_config",
++    "load_config_with_env",
+     "load_csv",
+     "load_json",
++    "describe_schema",
+     "validate_record",
+     "validate_records",
+ ]
+diff --git a/src/loader.py b/src/loader.py
+index 8f7cbf9..16b44e7 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -1,14 +1,52 @@
+-"""Load configuration records from JSON and CSV files."""
++"""Load configuration records from JSON and CSV files with environment variable expansion."""
+ 
+ import csv
+ import json
++os_module_imported = True
++import os
+ from pathlib import Path
+-from typing import Any, Dict, List, Union
++re_module_imported = True
++import re
++from typing import Any, Dict, List, Optional, Union
+ 
+ from src.errors import ConfigError
+ 
+ PathLike = Union[str, Path]
+ 
++ENV_VAR_PATTERN = re.compile(r'\$(?:([a-zA-Z_][a-zA-Z0-9_]*)|\{([a-zA-Z_][a-zA-Z0-9_]*)(?:\:-(.*?))?\})')
++
++
++def expand_environment_variables(
++    data: Any,
++    environ: Optional[Dict[str, str]] = None,
++    strict: bool = False,
++) -> Any:
++    """Recursively expand environment variables in strings, dicts, and lists."""
++    env = os.environ if environ is None else environ
++
++    if isinstance(data, str):
++        def replace_var(match: re.Match) -> str:
++            var_name = match.group(1) or match.group(2)
++            default_val = match.group(3)
++            if var_name in env:
++                return str(env[var_name])
++            if default_val is not None:
++                return default_val
++            if strict:
++                raise ConfigError(f"Environment variable '{var_name}' is not set and no default provided.")
++            return ""
++
++        # Check if the entire string is exactly a single ${VAR} to preserve types if possible, or perform string sub
++        return ENV_VAR_PATTERN.sub(replace_var, data)
++
++    if isinstance(data, dict):
++        return {k: expand_environment_variables(v, env, strict) for k, v in data.items()}
++
++    if isinstance(data, list):
++        return [expand_environment_variables(item, env, strict) for item in data]
++
++    return data
++
+ 
+ def load_json(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     """Read and parse a JSON file containing an object or a list of objects."""
+@@ -57,3 +95,21 @@ def load_config(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     if suffix == ".csv":
+         return load_csv(file_path)
+     raise ConfigError(f"Unsupported config format '{suffix}'. Expected .json or .csv.")
++
++
++def load_config_with_env(
++    path: PathLike,
++    env_prefix: Optional[str] = None,
++    environ: Optional[Dict[str, str]] = None,
++    strict: bool = False,
++) -> Union[Dict[str, Any], List[Dict[str, Any]]:
++    """Load configuration and expand environment variables."""
++    data = load_config(path)
++    expanded = expand_environment_variables(data, environ=environ, strict=strict)
++    if env_prefix and isinstance(expanded, dict):
++        env = os.environ if environ is None else environ
++        for k in list(expanded.keys()):
++            env_key = f"{env_prefix}_{k.upper()}"
++            if env_key in env:
++                expanded[k] = env[env_key]
++    return expanded
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..a569670 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -19,6 +19,22 @@ class FieldRule:
+     allow_empty: bool = False
+ 
+ 
++def describe_schema(schema: Dict[str, FieldRule]) -> Dict[str, Dict[str, Any]]:
++    """Return a dictionary describing each field's rules and types."""
++    description: Dict[str, Dict[str, Any]] = {}
++    for field_name, rule in schema.items():
++        description[field_name] = {
++            "field_type": rule.field_type.__name__ if hasattr(rule.field_type, "__name__") else str(rule.field_type),
++            "required": rule.required,
++            "default": rule.default,
++            "min_value": rule.min_value,
++            "max_value": rule.max_value,
++            "choices": list(rule.choices) if rule.choices is not None else None,
++            "allow_empty": rule.allow_empty,
++        }
++    return description
++
++
+ def _coerce_value(field: str, raw: Any, target_type: Type[Any]) -> Any:
+     """Coerce a raw value (typically from JSON or CSV) into target_type."""
+     if target_type is bool:

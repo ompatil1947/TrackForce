@@ -1,0 +1,14 @@
+{
+  "task_id": "task_056",
+  "repo": "config_parser",
+  "repo_version": "af81a05d885d33adbb595e67534c39c76bfb0b6ec9bce966e96295f24cba0694",
+  "difficulty": "medium",
+  "seed": 6,
+  "generator_model": "gemini-3.5-flash-lite",
+  "required_functions": [
+    "anonymize_record",
+    "anonymize_records",
+    "FieldRule"
+  ],
+  "test_file_target": "tests/test_feature.py"
+}

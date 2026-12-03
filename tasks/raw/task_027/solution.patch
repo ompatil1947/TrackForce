@@ -1,0 +1,109 @@
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..0608d4c 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+-"""Pricing, discount, tax, and receipt calculation helpers."""
++"""Pricing, discount, tax, currency conversion, and receipt calculation helpers."""
+ 
++from typing import Dict, Optional
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -22,41 +23,87 @@ def calculate_tax(amount: float, tax_rate: float) -> float:
+     return round(amount * tax_rate, 2)
+ 
+ 
++def convert_amount(
++    amount: float,
++    target_currency: str,
++    exchange_rates: Dict[str, float],
++    base_currency: str = "USD",
++) -> float:
++    """Convert an amount from base currency to target currency using exchange rates."""
++    if amount < 0:
++        raise CartError("Amount cannot be negative.")
++    if not target_currency or not target_currency.strip():
++        raise CartError("Target currency must be a non-empty string.")
++    if target_currency not in exchange_rates:
++        raise CartError(f"Exchange rate for currency '{target_currency}' not found.")
++    rate = exchange_rates[target_currency]
++    if rate < 0:
++        raise CartError(f"Exchange rate for '{target_currency}' cannot be negative.")
++    base_rate = exchange_rates.get(base_currency, 1.0)
++    if base_rate <= 0:
++        raise CartError(f"Base exchange rate for '{base_currency}' must be positive.")
++    
++    converted = (amount / base_rate) * rate
++    return round(converted, 2)
++
++
+ def calculate_total(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    target_currency: str = "USD",
++    exchange_rates: Optional[Dict[str, float]] = None,
+ ) -> float:
+-    """Compute final cart total after applying percentage discount and then tax."""
++    """Compute final cart total after applying percentage discount, tax, and currency conversion."""
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+-    return round(discounted + tax, 2)
++    total = round(discounted + tax, 2)
++    if exchange_rates is not None:
++        total = convert_amount(total, target_currency, exchange_rates)
++    elif target_currency != "USD":
++        raise CartError(f"Exchange rates required for non-USD currency '{target_currency}'.")
++    return total
+ 
+ 
+ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    target_currency: str = "USD",
++    exchange_rates: Optional[Dict[str, float]] = None,
+ ) -> str:
+-    """Format a human-readable multiline receipt for the given cart."""
+-    lines = ["=== RECEIPT ==="]
++    """Format a human-readable multiline receipt for the given cart with optional currency conversion."""
++    if exchange_rates is None:
++        exchange_rates = {"USD": 1.0}
++    if target_currency not in exchange_rates:
++        raise CartError(f"Exchange rate for currency '{target_currency}' not found.")
++
++    lines = [f"=== RECEIPT ({target_currency}) ==="]
+     if cart.is_empty():
+         lines.append("(empty cart)")
+     else:
+         for item in cart.items():
++            unit_price_converted = convert_amount(item.product.unit_price, target_currency, exchange_rates)
++            line_total_converted = convert_amount(item.line_total, target_currency, exchange_rates)
+             lines.append(
+                 f"{item.product.name} ({item.product.sku}) x{item.quantity} @ "
+-                f"${item.product.unit_price:.2f} = ${item.line_total:.2f}"
++                f"{target_currency} {unit_price_converted:.2f} = {target_currency} {line_total_converted:.2f}"
+             )
+     sub = cart.subtotal()
+     discounted = apply_discount(sub, discount_percent)
+     tax = calculate_tax(discounted, tax_rate)
+     total = round(discounted + tax, 2)
+-    lines.append(f"Subtotal: ${sub:.2f}")
++
++    sub_conv = convert_amount(sub, target_currency, exchange_rates)
++    disc_conv = convert_amount(sub - discounted, target_currency, exchange_rates)
++    tax_conv = convert_amount(tax, target_currency, exchange_rates)
++    total_conv = convert_amount(total, target_currency, exchange_rates)
++
++    lines.append(f"Subtotal: {target_currency} {sub_conv:.2f}")
+     if discount_percent > 0:
+-        lines.append(f"Discount ({discount_percent:.1f}%): -${sub - discounted:.2f}")
++        lines.append(f"Discount ({discount_percent:.1f}%): -{target_currency} {disc_conv:.2f}")
+     if tax_rate > 0:
+-        lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+-    lines.append(f"Total: ${total:.2f}")
++        lines.append(f"Tax ({tax_rate * 100:.1f}%): {target_currency} {tax_conv:.2f}")
++    lines.append(f"Total: {target_currency} {total_conv:.2f}")
+     return "\n".join(lines)

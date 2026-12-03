@@ -1,0 +1,35 @@
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..9e0bfb7 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -34,6 +34,30 @@ def calculate_total(
+     return round(discounted + tax, 2)
+ 
+ 
++def calculate_total_with_shipping(
++    cart: ShoppingCart,
++    tax_rate: float = 0.0,
++    discount_percent: float = 0.0,
++    shipping_fee: float = 5.00,
++    free_shipping_threshold: float = 50.00,
++) -> float:
++    """Compute final cart total including shipping fee if discounted subtotal is below threshold."""
++    if shipping_fee < 0:
++        raise CartError("shipping_fee cannot be negative.")
++    if free_shipping_threshold < 0:
++        raise CartError("free_shipping_threshold cannot be negative.")
++
++    sub = cart.subtotal()
++    discounted = apply_discount(sub, discount_percent)
++
++    effective_amount = discounted
++    if discounted < free_shipping_threshold:
++        effective_amount = round(effective_amount + shipping_fee, 2)
++
++    tax = calculate_tax(effective_amount, tax_rate)
++    return round(effective_amount + tax, 2)
++
++
+ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,

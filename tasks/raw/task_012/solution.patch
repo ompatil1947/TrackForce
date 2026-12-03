@@ -1,0 +1,174 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..ff975e7 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -1,83 +1 @@
+-"""Command-line interface for todo_cli using argparse."""
+-
+-import argparse
+-from typing import List, Optional
+-
+-from src.manager import TaskManager
+-from src.models import VALID_PRIORITIES, Task, TodoError
+-
+-
+-def build_parser() -> argparse.ArgumentParser:
+-    """Create and return the ArgumentParser for the todo CLI."""
+-    parser = argparse.ArgumentParser(prog="todo", description="Manage a list of tasks.")
+-    subparsers = parser.add_subparsers(dest="command", required=True)
+-
+-    add_p = subparsers.add_parser("add", help="Add a new task.")
+-    add_p.add_argument("title", help="Task title")
+-    add_p.add_argument(
+-        "--priority",
+-        choices=VALID_PRIORITIES,
+-        default="medium",
+-        help="Task priority",
+-    )
+-    add_p.add_argument("--tag", action="append", default=[], help="Optional tag (repeatable)")
+-
+-    done_p = subparsers.add_parser("done", help="Mark a task as completed.")
+-    done_p.add_argument("task_id", type=int, help="ID of task to mark done")
+-
+-    delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")
+-    delete_p.add_argument("task_id", type=int, help="ID of task to delete")
+-
+-    list_p = subparsers.add_parser("list", help="List tasks.")
+-    status_group = list_p.add_mutually_exclusive_group()
+-    status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+-    status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+-    list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
+-
+-    return parser
+-
+-
+-def format_tasks(tasks: List[Task]) -> str:
+-    """Format a list of tasks into readable lines for terminal display."""
+-    if not tasks:
+-        return "No tasks found."
+-    lines = []
+-    for task in tasks:
+-        box = "x" if task.done else " "
+-        tag_str = f" [{', '.join(task.tags)}]" if task.tags else ""
+-        lines.append(f"[{box}] #{task.id} ({task.priority}) {task.title}{tag_str}")
+-    return "\n".join(lines)
+-
+-
+-def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None) -> int:
+-    """Parse CLI arguments, execute the command against manager, and return exit code."""
+-    parser = build_parser()
+-    args = parser.parse_args(argv)
+-    mgr = manager if manager is not None else TaskManager()
+-
+-    try:
+-        if args.command == "add":
+-            task = mgr.add_task(args.title, priority=args.priority, tags=args.tag)
+-            print(f"Added #{task.id}: {task.title} ({task.priority})")
+-        elif args.command == "done":
+-            task = mgr.mark_done(args.task_id)
+-            print(f"Completed #{task.id}: {task.title}")
+-        elif args.command == "delete":
+-            task = mgr.delete_task(args.task_id)
+-            print(f"Deleted #{task.id}: {task.title}")
+-        elif args.command == "list":
+-            done_filter: Optional[bool] = None
+-            if args.done:
+-                done_filter = True
+-            elif args.open:
+-                done_filter = False
+-            tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
+-            print(format_tasks(tasks))
+-    except TodoError as exc:
+-        print(f"Error: {exc}")
+-        return 1
+-    return 0
+-
+-
+-if __name__ == "__main__":
+-    raise SystemExit(main())
++""Command-line interface for todo_cli using argparse.""\n\nimport argparse\nfrom typing import List, Optional\n\nfrom src.manager import TaskManager\nfrom src.models import VALID_PRIORITIES, Task, TodoError\n\n\ndef build_parser() -> argparse.ArgumentParser:\n    ""Create and return the ArgumentParser for the todo CLI.""\n    parser = argparse.ArgumentParser(prog="todo", description="Manage a list of tasks.")\n    subparsers = parser.add_subparsers(dest="command", required=True)\n\n    add_p = subparsers.add_parser("add", help="Add a new task.")\n    add_p.add_argument("title", help="Task title")\n    add_p.add_argument(\n        "--priority",\n        choices=VALID_PRIORITIES,\n        default="medium",\n        help="Task priority",\n    )\n    add_p.add_argument("--tag", action="append", default=[], help="Optional tag (repeatable)")\n\n    done_p = subparsers.add_parser("done", help="Mark a task as completed.")\n    done_p.add_argument("task_id", type=int, help="ID of task to mark done")\n\n    delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")\n    delete_p.add_argument("task_id", type=int, help="ID of task to delete")\n\n    list_p = subparsers.add_parser("list", help="List tasks.")\n    status_group = list_p.add_mutually_exclusive_group()\n    status_group.add_argument("--done", action="store_true", help="Show only done tasks")\n    status_group.add_argument("--open", action="store_true", help="Show only open tasks")\n    list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)\n\n    subparsers.add_parser("summary", help="Show task summary counts.")\n\n    return parser\n\n\ndef format_tasks(tasks: List[Task]) -> str:\n    ""Format a list of tasks into readable lines for terminal display.""\n    if not tasks:\n        return "No tasks found."\n    lines = []\n    for task in tasks:\n        box = "x" if task.done else " "\n        tag_str = f" [{', '.join(task.tags)}]" if task.tags else ""\n        lines.append(f"[{box}] #{task.id} ({task.priority}) {task.title}{tag_str}")\n    return "\n".join(lines)\n\n\ndef main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None) -> int:\n    ""Parse CLI arguments, execute the command against manager, and return exit code.""\n    parser = build_parser()\n    args = parser.parse_args(argv)\n    mgr = manager if manager is not None else TaskManager()\n\n    try:\n        if args.command == "add":\n            task = mgr.add_task(args.title, priority=args.priority, tags=args.tag)\n            print(f"Added #{task.id}: {task.title} ({task.priority})")\n        elif args.command == "done":\n            task = mgr.mark_done(args.task_id)\n            print(f"Completed #{task.id}: {task.title}")\n        elif args.command == "delete":\n            task = mgr.delete_task(args.task_id)\n            print(f"Deleted #{task.id}: {task.title}")\n        elif args.command == "list":\n            done_filter: Optional[bool] = None\n            if args.done:\n                done_filter = True\n            elif args.open:\n                done_filter = False\n            tasks = mgr.list_tasks(done=done_filter, priority=args.priority)\n            print(format_tasks(tasks))\n        elif args.command == "summary":\n            s = mgr.summary()\n            print(f"Total: {s['total']}\nOpen: {s['open']}\nDone: {s['done']}")\n    except TodoError as exc:\n        print(f"Error: {exc}")\n        return 1\n    return 0\n\n\nif __name__ == "__main__":\n    raise SystemExit(main())\n
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..aa846c4 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -1,79 +1 @@
+-"""In-memory task manager for creating, completing, and listing tasks."""
+-
+-from typing import Dict, Iterable, List, Optional
+-
+-from src.models import VALID_PRIORITIES, Task, TodoError
+-
+-
+-class TaskManager:
+-    """Manages a collection of Task instances with incremental integer IDs."""
+-
+-    def __init__(self) -> None:
+-        """Initialize an empty task manager."""
+-        self._tasks: Dict[int, Task] = {}
+-        self._next_id: int = 1
+-
+-    def add_task(
+-        self,
+-        title: str,
+-        priority: str = "medium",
+-        tags: Optional[Iterable[str]] = None,
+-    ) -> Task:
+-        """Create a new task, assign a unique ID, and return it."""
+-        task = Task(
+-            id=self._next_id,
+-            title=title,
+-            priority=priority,
+-            done=False,
+-            tags=tuple(tags) if tags is not None else (),
+-        )
+-        self._tasks[task.id] = task
+-        self._next_id += 1
+-        return task
+-
+-    def get_task(self, task_id: int) -> Task:
+-        """Return the task matching task_id or raise TodoError if missing."""
+-        if task_id not in self._tasks:
+-            raise TodoError(f"Task {task_id} does not exist.")
+-        return self._tasks[task_id]
+-
+-    def mark_done(self, task_id: int) -> Task:
+-        """Mark the given task as completed and return it."""
+-        task = self.get_task(task_id)
+-        task.done = True
+-        return task
+-
+-    def reopen_task(self, task_id: int) -> Task:
+-        """Mark a completed task as open again and return it."""
+-        task = self.get_task(task_id)
+-        task.done = False
+-        return task
+-
+-    def delete_task(self, task_id: int) -> Task:
+-        """Delete and return the task with task_id, or raise TodoError if missing."""
+-        task = self.get_task(task_id)
+-        del self._tasks[task_id]
+-        return task
+-
+-    def list_tasks(
+-        self,
+-        done: Optional[bool] = None,
+-        priority: Optional[str] = None,
+-    ) -> List[Task]:
+-        """List tasks optionally filtered by completion state and/or priority."""
+-        if priority is not None and priority not in VALID_PRIORITIES:
+-            raise TodoError(
+-                f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."
+-            )
+-        result = list(self._tasks.values())
+-        if done is not None:
+-            result = [t for t in result if t.done is done]
+-        if priority is not None:
+-            result = [t for t in result if t.priority == priority]
+-        return result
+-
+-    def summary(self) -> Dict[str, int]:
+-        """Return counts of total, open, and done tasks."""
+-        total = len(self._tasks)
+-        done_count = sum(1 for t in self._tasks.values() if t.done)
+-        return {"total": total, "done": done_count, "open": total - done_count}
++""In-memory task manager for creating, completing, and listing tasks.""\n\nfrom typing import Dict, Iterable, List, Optional\n\nfrom src.models import VALID_PRIORITIES, Task, TodoError\n\n\nclass TaskManager:\n    ""Manages a collection of Task instances with incremental integer IDs.""\n\n    def __init__(self) -> None:\n        ""Initialize an empty task manager.""\n        self._tasks: Dict[int, Task] = {}\n        self._next_id: int = 1\n\n    def add_task(\n        self,\n        title: str,\n        priority: str = "medium",\n        tags: Optional[Iterable[str]] = None,\n    ) -> Task:\n        ""Create a new task, assign a unique ID, and return it.""\n        task = Task(\n            id=self._next_id,\n            title=title,\n            priority=priority,\n            done=False,\n            tags=tuple(tags) if tags is not None else (),\n        )\n        self._tasks[task.id] = task\n        self._next_id += 1\n        return task\n\n    def get_task(self, task_id: int) -> Task:\n        ""Return the task matching task_id or raise TodoError if missing.""\n        if task_id not in self._tasks:\n            raise TodoError(f"Task {task_id} does not exist.")\n        return self._tasks[task_id]\n\n    def mark_done(self, task_id: int) -> Task:\n        ""Mark the given task as completed and return it.""\n        task = self.get_task(task_id)\n        task.done = True\n        return task\n\n    def reopen_task(self, task_id: int) -> Task:\n        ""Mark a completed task as open again and return it.""\n        task = self.get_task(task_id)\n        task.done = False\n        return task\n\n    def delete_task(self, task_id: int) -> Task:\n        ""Delete and return the task with task_id, or raise TodoError if missing.""\n        task = self.get_task(task_id)\n        del self._tasks[task_id]\n        return task\n\n    def list_tasks(\n        self,\n        done: Optional[bool] = None,\n        priority: Optional[str] = None,\n    ) -> List[Task]:\n        ""List tasks optionally filtered by completion state and/or priority.""\n        if priority is not None and priority not in VALID_PRIORITIES:\n            raise TodoError(\n                f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."\n            )\n        result = list(self._tasks.values())\n        if done is not None:\n            result = [t for t in result if t.done is done]\n        if priority is not None:\n            result = [t for t in result if t.priority == priority]\n        return result\n\n    def summary(self) -> Dict[str, int]:\n        ""Return counts of total, open, and done tasks.""\n        total = len(self._tasks)\n        done_count = sum(1 for t in self._tasks.values() if t.done)\n        return {"total": total, "done": done_count, "open": total - done_count}\n

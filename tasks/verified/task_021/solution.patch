@@ -1,0 +1,56 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..9a7ed05 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -33,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
++    list_p.add_argument("--tag", default=None, help="Filter tasks by specific tag")
++    list_p.add_argument("--search", default=None, help="Filter tasks by keyword search in title")
+ 
+     return parser
+ 
+@@ -71,7 +73,12 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = True
+             elif args.open:
+                 done_filter = False
+-            tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
++            tasks = mgr.list_tasks(
++                done=done_filter,
++                priority=args.priority,
++                tag=args.tag,
++                search=args.search,
++            )
+             print(format_tasks(tasks))
+     except TodoError as exc:
+         print(f"Error: {exc}")
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..8399242 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -59,8 +59,10 @@ class TaskManager:
+         self,
+         done: Optional[bool] = None,
+         priority: Optional[str] = None,
++        tag: Optional[str] = None,
++        search: Optional[str] = None,
+     ) -> List[Task]:
+-        """List tasks optionally filtered by completion state and/or priority."""
++        """List tasks optionally filtered by completion state, priority, tag, and/or search query."""
+         if priority is not None and priority not in VALID_PRIORITIES:
+             raise TodoError(
+                 f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."
+@@ -70,6 +72,12 @@ class TaskManager:
+             result = [t for t in result if t.done is done]
+         if priority is not None:
+             result = [t for t in result if t.priority == priority]
++        if tag is not None:
++            tag_lower = tag.strip().lower()
++            result = [t for t in result if any(t_tag.lower() == tag_lower for t_tag in t.tags)]
++        if search is not None:
++            search_lower = search.strip().lower()
++            result = [t for t in result if search_lower in t.title.lower()]
+         return result
+ 
+     def summary(self) -> Dict[str, int]:

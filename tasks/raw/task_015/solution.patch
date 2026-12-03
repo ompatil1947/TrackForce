@@ -1,0 +1,92 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..709f278 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,13 +1,15 @@
+-"""Configuration loader and validator package."""
++""Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.validator import FieldRule, group_records, index_records, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "group_records",
++    "index_records",
+     "load_config",
+     "load_csv",
+     "load_json",
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..a430947 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -1,4 +1,4 @@
+-"""Schema validation and type coercion for configuration records."""
++""Schema validation and type coercion for configuration records."""
+ 
+ from dataclasses import dataclass
+ from typing import Any, Dict, Iterable, List, Optional, Sequence, Type
+@@ -8,7 +8,7 @@ from src.errors import ValidationError
+ 
+ @dataclass(frozen=True)
+ class FieldRule:
+-    """Validation specification for a single configuration field."""
++    ""Validation specification for a single configuration field."""
+ 
+     field_type: Type[Any] = str
+     required: bool = True
+@@ -20,7 +20,7 @@ class FieldRule:
+ 
+ 
+ def _coerce_value(field: str, raw: Any, target_type: Type[Any]) -> Any:
+-    """Coerce a raw value (typically from JSON or CSV) into target_type."""
++    ""Coerce a raw value (typically from JSON or CSV) into target_type."""
+     if target_type is bool:
+         if isinstance(raw, bool):
+             return raw
+@@ -61,7 +61,7 @@ def validate_record(
+     schema: Dict[str, FieldRule],
+     allow_extra: bool = False,
+ ) -> Dict[str, Any]:
+-    """Validate and normalize a single configuration dictionary against schema."""
++    ""Validate and normalize a single configuration dictionary against schema."""
+     if not isinstance(record, dict):
+         raise ValidationError("<record>", "Record must be a dictionary.")
+ 
+@@ -113,5 +113,31 @@ def validate_records(
+     schema: Dict[str, FieldRule],
+     allow_extra: bool = False,
+ ) -> List[Dict[str, Any]]:
+-    """Validate and normalize a sequence of configuration dictionaries."""
++    ""Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def index_records(records: Iterable[Dict[str, Any]], key_field: str) -> Dict[Any, Dict[str, Any]]:
++    ""Index an iterable of records by a key field, ensuring unique values."""
++    indexed: Dict[Any, Dict[str, Any]] = {}
++    for record in records:
++        if not isinstance(record, dict) or key_field not in record or record[key_field] is None:
++            raise ValidationError(key_field, "Missing key field for indexing.")
++        val = record[key_field]
++        if val in indexed:
++            raise ValidationError(key_field, f"Duplicate key value '{val}' found.")
++        indexed[val] = record
++    return indexed
++
++
++def group_records(records: Iterable[Dict[str, Any]], key_field: str) -> Dict[Any, List[Dict[str, Any]]]:
++    ""Group an iterable of records by a key field into lists."""
++    grouped: Dict[Any, List[Dict[str, Any]]] = {}
++    for record in records:
++        if not isinstance(record, dict) or key_field not in record or record[key_field] is None:
++            raise ValidationError(key_field, "Missing key field for grouping.")
++        val = record[key_field]
++        if val not in grouped:
++            grouped[val] = []
++        grouped[val].append(record)
++    return grouped

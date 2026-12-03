@@ -1,0 +1,85 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..4f8f600 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,5 +1,6 @@
+ """Configuration loader and validator package."""
+ 
++from src.dedup import deduplicate_records, find_duplicates
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+ from src.validator import FieldRule, validate_record, validate_records
+@@ -8,6 +9,8 @@ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "deduplicate_records",
++    "find_duplicates",
+     "load_config",
+     "load_csv",
+     "load_json",
+diff --git a/src/dedup.py b/src/dedup.py
+new file mode 100644
+index 0000000..d743770
+--- /dev/null
++++ b/src/dedup.py
+@@ -0,0 +1,59 @@
++"""Configuration deduplication and unique key constraint enforcement."""
++
++from typing import Any, Dict, Iterable, List, Sequence, Tuple
++
++from src.errors import ConfigError, ValidationError
++
++
++def find_duplicates(
++    records: Iterable[Dict[str, Any]], unique_keys: Sequence[str]
++) -> List[Tuple[Any, List[Dict[str, Any]]]]:
++    """Find groups of records sharing duplicate unique key values."""
++    if not unique_keys:
++        raise ValidationError("unique_keys", "At least one unique key must be specified.")
++
++    groups: Dict[Tuple[Any, ...], List[Dict[str, Any]]] = {}
++    for record in records:
++        if not isinstance(record, dict):
++            raise ValidationError("<record>", "Record must be a dictionary.")
++        key_tuple = tuple(record.get(k) for k in unique_keys)
++        groups.setdefault(key_tuple, []).append(record)
++
++    return [(k, recs) for k, recs in groups.items() if len(recs) > 1]
++
++
++def deduplicate_records(
++    records: Iterable[Dict[str, Any]],
++    unique_keys: Sequence[str],
++    keep: str = "first",
++) -> List[Dict[str, Any]]:
++    """Deduplicate a sequence of records based on unique keys."""
++    strategy = keep.lower()
++    if strategy not in {"first", "last", "raise"}:
++        raise ConfigError(f"Unsupported deduplication keep strategy '{keep}'. Expected 'first', 'last', or 'raise'.")
++
++    record_list = list(records)
++    if strategy == "raise":
++        dups = find_duplicates(record_list, unique_keys)
++        if dups:
++            field_name = str(unique_keys[0])
++            raise ValidationError(field_name, f"Duplicate records found for unique key(s) {list(unique_keys)}.")
++        return record_list
++
++    seen: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
++    order_keys: List[Tuple[Any, ...]] = []
++
++    for record in record_list:
++        if not isinstance(record, dict):
++            raise ValidationError("<record>", "Record must be a dictionary.")
++        key_tuple = tuple(record.get(k) for k in unique_keys)
++        if strategy == "first":
++            if key_tuple not in seen:
++                seen[key_tuple] = record
++                order_keys.append(key_tuple)
++        elif strategy == "last":
++            seen[key_tuple] = record
++            if key_tuple not in order_keys:
++                order_keys.append(key_tuple)
++
++    return [seen[k] for k in order_keys]

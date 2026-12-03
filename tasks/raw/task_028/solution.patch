@@ -1,0 +1,44 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..4ef02bf 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -28,6 +28,8 @@ def build_parser() -> argparse.ArgumentParser:
+     delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")
+     delete_p.add_argument("task_id", type=int, help="ID of task to delete")
+ 
++    subparsers.add_parser("clear-done", help="Clear all completed tasks.")
++
+     list_p = subparsers.add_parser("list", help="List tasks.")
+     status_group = list_p.add_mutually_exclusive_group()
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+@@ -65,6 +67,12 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+         elif args.command == "delete":
+             task = mgr.delete_task(args.task_id)
+             print(f"Deleted #{task.id}: {task.title}")
++        elif args.command == "clear-done":
++            cleared = mgr.clear_completed()
++            if cleared:
++                print(f"Cleared {len(cleared)} completed task(s).")
++            else:
++                print("No completed tasks to clear.")
+         elif args.command == "list":
+             done_filter: Optional[bool] = None
+             if args.done:
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..042aca3 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -55,6 +55,13 @@ class TaskManager:
+         del self._tasks[task_id]
+         return task
+ 
++    def clear_completed(self) -> List[Task]:
++        """Delete and return all completed tasks."""
++        completed_tasks = [t for t in self._tasks.values() if t.done]
++        for t in completed_tasks:
++            del self._tasks[t.id]
++        return completed_tasks
++
+     def list_tasks(
+         self,
+         done: Optional[bool] = None,

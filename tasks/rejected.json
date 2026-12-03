@@ -1,0 +1,210 @@
+[
+  {
+    "task_id": "task_005",
+    "repo": "config_parser",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_export_json_error, tests.test_feature::test_export_csv_error)",
+    "timestamp": "2026-12-03T14:26:49.898430+00:00"
+  },
+  {
+    "task_id": "task_006",
+    "repo": "config_parser",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_diff_records_invalid_type)",
+    "timestamp": "2026-12-03T14:27:03.379587+00:00"
+  },
+  {
+    "task_id": "task_007",
+    "repo": "config_parser",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_config_parser, tests.test_feature)",
+    "timestamp": "2026-12-03T14:27:14.480693+00:00"
+  },
+  {
+    "task_id": "task_011",
+    "repo": "todo_cli",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature)",
+    "timestamp": "2026-12-03T14:28:08.599181+00:00"
+  },
+  {
+    "task_id": "task_012",
+    "repo": "todo_cli",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature, tests.test_todo_cli)",
+    "timestamp": "2026-12-03T14:28:18.058178+00:00"
+  },
+  {
+    "task_id": "task_014",
+    "repo": "config_parser",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_config_parser, tests.test_feature)",
+    "timestamp": "2026-12-03T14:28:50.876950+00:00"
+  },
+  {
+    "task_id": "task_015",
+    "repo": "config_parser",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_config_parser, tests.test_feature)",
+    "timestamp": "2026-12-03T14:28:58.568668+00:00"
+  },
+  {
+    "task_id": "task_016",
+    "repo": "config_parser",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_config_parser, tests.test_feature)",
+    "timestamp": "2026-12-03T14:29:23.290284+00:00"
+  },
+  {
+    "task_id": "task_018",
+    "repo": "shop_app",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature)",
+    "timestamp": "2026-12-03T14:30:08.265369+00:00"
+  },
+  {
+    "task_id": "task_019",
+    "repo": "todo_cli",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature)",
+    "timestamp": "2026-12-03T14:30:37.513135+00:00"
+  },
+  {
+    "task_id": "task_020",
+    "repo": "todo_cli",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature, tests.test_todo_cli)",
+    "timestamp": "2026-12-03T14:30:50.798467+00:00"
+  },
+  {
+    "task_id": "task_024",
+    "repo": "config_parser",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_transaction_explicit_rollback_method)",
+    "timestamp": "2026-12-03T14:31:47.959316+00:00"
+  },
+  {
+    "task_id": "task_026",
+    "repo": "shop_app",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_cart_snapshot_and_restore_basic)",
+    "timestamp": "2026-12-03T14:32:05.995926+00:00"
+  },
+  {
+    "task_id": "task_027",
+    "repo": "shop_app",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_shop_app::test_format_receipt_non_empty_and_empty)",
+    "timestamp": "2026-12-03T14:32:21.122166+00:00"
+  },
+  {
+    "task_id": "task_028",
+    "repo": "todo_cli",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature)",
+    "timestamp": "2026-12-03T14:32:31.519743+00:00"
+  },
+  {
+    "task_id": "task_036",
+    "repo": "todo_cli",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_cli_priority_command_invalid_priority)",
+    "timestamp": "2026-12-03T14:34:52.411019+00:00"
+  },
+  {
+    "task_id": "task_038",
+    "repo": "config_parser",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature)",
+    "timestamp": "2026-12-03T14:36:03.758003+00:00"
+  },
+  {
+    "task_id": "task_040",
+    "repo": "config_parser",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_deduplicate_records_keep_last, tests.test_feature::test_invalid_keep_strategy)",
+    "timestamp": "2026-12-03T14:36:35.708540+00:00"
+  },
+  {
+    "task_id": "task_042",
+    "repo": "shop_app",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_format_receipt_with_bundles)",
+    "timestamp": "2026-12-03T14:37:03.666222+00:00"
+  },
+  {
+    "task_id": "task_046",
+    "repo": "config_parser",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature)",
+    "timestamp": "2026-12-03T14:37:52.874895+00:00"
+  },
+  {
+    "task_id": "task_052",
+    "repo": "todo_cli",
+    "difficulty": "easy",
+    "stage": "solution_fail",
+    "reason": "missing required_functions in solved code: TaskManager.add_unit_or_limit_checks",
+    "timestamp": "2026-12-03T14:39:25.528626+00:00"
+  },
+  {
+    "task_id": "task_053",
+    "repo": "todo_cli",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature, tests.test_todo_cli)",
+    "timestamp": "2026-12-03T14:39:37.331626+00:00"
+  },
+  {
+    "task_id": "task_056",
+    "repo": "config_parser",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_config_parser, tests.test_feature)",
+    "timestamp": "2026-12-03T14:40:20.210760+00:00"
+  },
+  {
+    "task_id": "task_057",
+    "repo": "config_parser",
+    "difficulty": "hard",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_config_parser, tests.test_feature)",
+    "timestamp": "2026-12-03T14:40:46.353710+00:00"
+  },
+  {
+    "task_id": "task_059",
+    "repo": "shop_app",
+    "difficulty": "medium",
+    "stage": "solution_fail",
+    "reason": "tests failed after applying solution.patch (tests.test_feature::test_export_receipt_csv_items)",
+    "timestamp": "2026-12-03T14:41:07.902526+00:00"
+  },
+  {
+    "task_id": "task_002",
+    "repo": "todo_cli",
+    "difficulty": "medium",
+    "stage": "new_tests_pass_early",
+    "reason": "2 new test(s) passed without solution.patch",
+    "timestamp": "2026-12-03T14:42:39.994450+00:00"
+  }
+]

@@ -1,0 +1,68 @@
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..607abb6 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -13,6 +13,15 @@ def apply_discount(amount: float, discount_percent: float) -> float:
+     return round(amount * (1.0 - discount_percent / 100.0), 2)
+ 
+ 
++def apply_fixed_discount(amount: float, discount_amount: float) -> float:
++    """Apply a fixed monetary discount to an amount, ensuring it doesn't go below zero."""
++    if amount < 0:
++        raise CartError("Amount cannot be negative.")
++    if discount_amount < 0:
++        raise CartError("discount_amount cannot be negative.")
++    return round(max(0.0, amount - discount_amount), 2)
++
++
+ def calculate_tax(amount: float, tax_rate: float) -> float:
+     """Calculate rounded sales tax for an amount given a decimal tax rate (e.g. 0.08)."""
+     if amount < 0:
+@@ -34,10 +43,25 @@ def calculate_total(
+     return round(discounted + tax, 2)
+ 
+ 
++def calculate_total_with_coupon(
++    cart: ShoppingCart,
++    tax_rate: float = 0.0,
++    percent_discount: float = 0.0,
++    fixed_discount: float = 0.0,
++) -> float:
++    """Compute final cart total after applying percentage discount, fixed discount, and tax."""
++    sub = cart.subtotal()
++    pct_discounted = apply_discount(sub, percent_discount)
++    fixed_discounted = apply_fixed_discount(pct_discounted, fixed_discount)
++    tax = calculate_tax(fixed_discounted, tax_rate)
++    return round(fixed_discounted + tax, 2)
++
++
+ def format_receipt(
+     cart: ShoppingCart,
+     tax_rate: float = 0.0,
+     discount_percent: float = 0.0,
++    fixed_discount: float = 0.0,
+ ) -> str:
+     """Format a human-readable multiline receipt for the given cart."""
+     lines = ["=== RECEIPT ==="]
+@@ -50,12 +74,17 @@ def format_receipt(
+                 f"${item.product.unit_price:.2f} = ${item.line_total:.2f}"
+             )
+     sub = cart.subtotal()
+-    discounted = apply_discount(sub, discount_percent)
+-    tax = calculate_tax(discounted, tax_rate)
+-    total = round(discounted + tax, 2)
++    pct_discounted = apply_discount(sub, discount_percent)
++    final_discounted = apply_fixed_discount(pct_discounted, fixed_discount)
++    tax = calculate_tax(final_discounted, tax_rate)
++    total = round(final_discounted + tax, 2)
++
+     lines.append(f"Subtotal: ${sub:.2f}")
+     if discount_percent > 0:
+-        lines.append(f"Discount ({discount_percent:.1f}%): -${sub - discounted:.2f}")
++        lines.append(f"Discount ({discount_percent:.1f}%): -${sub - pct_discounted:.2f}")
++    if fixed_discount > 0:
++        actual_fixed_applied = min(pct_discounted, fixed_discount)
++        lines.append(f"Coupon / Fixed Discount: -${actual_fixed_applied:.2f}")
+     if tax_rate > 0:
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")

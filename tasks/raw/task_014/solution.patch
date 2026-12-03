@@ -1,0 +1,102 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..f81b170 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,13 +1,14 @@
+-"""Configuration loader and validator package."""
++""Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.validator import FieldRule, filter_records, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "filter_records",
+     "load_config",
+     "load_csv",
+     "load_json",
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..8b5dafc 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -1,14 +1,14 @@
+-"""Schema validation and type coercion for configuration records."""
++""Schema validation and type coercion for configuration records."""
+ 
+ from dataclasses import dataclass
+-from typing import Any, Dict, Iterable, List, Optional, Sequence, Type
++from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Type, Union
+ 
+ from src.errors import ValidationError
+ 
+ 
+ @dataclass(frozen=True)
+ class FieldRule:
+-    """Validation specification for a single configuration field."""
++    ""Validation specification for a single configuration field."""
+ 
+     field_type: Type[Any] = str
+     required: bool = True
+@@ -20,7 +20,7 @@ class FieldRule:
+ 
+ 
+ def _coerce_value(field: str, raw: Any, target_type: Type[Any]) -> Any:
+-    """Coerce a raw value (typically from JSON or CSV) into target_type."""
++    ""Coerce a raw value (typically from JSON or CSV) into target_type."""
+     if target_type is bool:
+         if isinstance(raw, bool):
+             return raw
+@@ -61,7 +61,7 @@ def validate_record(
+     schema: Dict[str, FieldRule],
+     allow_extra: bool = False,
+ ) -> Dict[str, Any]:
+-    """Validate and normalize a single configuration dictionary against schema."""
++    ""Validate and normalize a single configuration dictionary against schema."""
+     if not isinstance(record, dict):
+         raise ValidationError("<record>", "Record must be a dictionary.")
+ 
+@@ -113,5 +113,39 @@ def validate_records(
+     schema: Dict[str, FieldRule],
+     allow_extra: bool = False,
+ ) -> List[Dict[str, Any]]:
+-    """Validate and normalize a sequence of configuration dictionaries."""
++    ""Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def filter_records(
++    records: Iterable[Dict[str, Any]],
++    criteria: Dict[str, Any],
++) -> List[Dict[str, Any]]:
++    ""Filter a sequence of records based on flexible criteria."""
++    if not isinstance(criteria, dict):
++        raise ValidationError("<criteria>", "Criteria must be a dictionary.")
++
++    filtered: List[Dict[str, Any]] = []
++    for record in records:
++        match = True
++        for field, criterion in criteria.items():
++            if field not in record:
++                match = False
++                break
++            val = record[field]
++            if callable(criterion):
++                if not criterion(val):
++                    match = False
++                    break
++            elif isinstance(criterion, (list, tuple)) and len(criterion) == 2:
++                min_v, max_v = criterion
++                if not (min_v <= val <= max_v):
++                    match = False
++                    break
++            else:
++                if val != criterion:
++                    match = False
++                    break
++        if match:
++            filtered.append(record)
++    return filtered

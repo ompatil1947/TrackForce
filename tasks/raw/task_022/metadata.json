@@ -1,0 +1,13 @@
+{
+  "task_id": "task_022",
+  "repo": "config_parser",
+  "repo_version": "af81a05d885d33adbb595e67534c39c76bfb0b6ec9bce966e96295f24cba0694",
+  "difficulty": "easy",
+  "seed": 2,
+  "generator_model": "gemini-3.5-flash-lite",
+  "required_functions": [
+    "migrate_record",
+    "migrate_records"
+  ],
+  "test_file_target": "tests/test_feature.py"
+}

@@ -1,0 +1,136 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..3eff4d8 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,6 +2,7 @@
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
++from src.transaction import ConfigTransaction, apply_transaction
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+@@ -11,6 +12,8 @@ __all__ = [
+     "load_config",
+     "load_csv",
+     "load_json",
++    "ConfigTransaction",
++    "apply_transaction",
+     "validate_record",
+     "validate_records",
+ ]
+diff --git a/src/transaction.py b/src/transaction.py
+new file mode 100644
+index 0000000..2df75d2
+--- /dev/null
++++ b/src/transaction.py
+@@ -0,0 +1,109 @@
++"""Transactional configuration management with atomic commits and rollbacks."""
++
++import json
++from pathlib import Path
++from typing import Any, Dict, List, Optional, Union
++
++from src.errors import ConfigError, ValidationError
++from src.loader import load_config, PathLike
++from src.validator import FieldRule, validate_record, validate_records
++
++
++class ConfigTransaction:
++    """Context manager for transactional loading, modification, validation, and atomic writing."""
++
++    def __init__(
++        self,
++        path: PathLike,
++        schema: Optional[Dict[str, FieldRule]] = None,
++        allow_extra: bool = False,
++    ) -> None:
++        self.path = Path(path)
++        self.schema = schema
++        self.allow_extra = allow_extra
++        self.data: Any = None
++        self._original_data: Any = None
++        self._committed = False
++
++    def __enter__(self) -> "ConfigTransaction":
++        if self.path.is_file():
++            try:
++                self.data = load_config(self.path)
++            except Exception as exc:
++                raise ConfigError(f"Failed to load config for transaction: {exc}") from exc
++        else:
++            self.data = [] if self.path.suffix.lower() == ".csv" else {}
++
++        # Deep-ish copy snapshot for rollback
++        self._original_data = json.loads(json.dumps(self.data))
++        self._committed = False
++        return self
++
++    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
++        if exc_type is not None:
++            self.rollback()
++            return
++        if not self._committed:
++            try:
++                self.commit()
++            except Exception:
++                self.rollback()
++                raise
++
++    def rollback(self) -> None:
++        """Discard current changes and restore original state."""
++        if self._original_data is not None:
++            self.data = json.loads(json.dumps(self._original_data))
++        self._committed = False
++
++    def commit(self) -> None:
++        """Validate current data and write atomically to disk."""
++        if self.schema is not None:
++            if isinstance(self.data, list):
++                self.data = validate_records(self.data, self.schema, allow_extra=self.allow_extra)
++            elif isinstance(self.data, dict):
++                self.data = validate_record(self.data, self.schema, allow_extra=self.allow_extra)
++
++        # Write atomically using a temporary file in the same directory
++        temp_path = self.path.with_suffix(self.path.suffix + ".tmp")
++        try:
++            suffix = self.path.suffix.lower()
++            if suffix == ".json":
++                content = json.dumps(self.data, indent=2, ensure_ascii=False)
++                temp_path.write_text(content, encoding="utf-8")
++            elif suffix == ".csv":
++                import csv
++                if not isinstance(self.data, list) or not all(isinstance(r, dict) for r in self.data):
++                    raise ConfigError("CSV transactional data must be a list of dictionaries.")
++                fieldnames = list(self.data[0].keys()) if self.data else []
++                with temp_path.open("w", encoding="utf-8", newline="") as handle:
++                    writer = csv.DictWriter(handle, fieldnames=fieldnames)
++                    writer.writeheader()
++                    for row in self.data:
++                        writer.writerow({k: ("" if v is None else str(v)) for k, v in row.items()})
++            else:
++                raise ConfigError(f"Unsupported config format '{suffix}' for transaction commit.")
++
++            temp_path.replace(self.path)
++            self._committed = True
++        except (OSError, TypeError, ValueError) as exc:
++            if temp_path.is_file():
++                try:
++                    temp_path.unlink()
++                except OSError:
++                    pass
++            if isinstance(exc, (ValidationError, ConfigError)):
++                raise
++            raise ConfigError(f"Failed to commit transaction to '{self.path}': {exc}") from exc
++
++
++def apply_transaction(
++    path: PathLike,
++    updates: Union[Dict[str, Any], List[Dict[str, Any]]],
++    schema: Optional[Dict[str, FieldRule]] = None,
++    allow_extra: bool = False,
++) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
++    """Convenience function to apply transactional updates to a configuration file."""
++    with ConfigTransaction(path, schema=schema, allow_extra=allow_extra) as txn:
++        txn.data = updates
++    return txn.data

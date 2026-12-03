@@ -1,0 +1,44 @@
+{
+  "task_id": "task_005",
+  "repo": "config_parser",
+  "difficulty": "easy",
+  "ok": false,
+  "stage": "solution_fail",
+  "reason": "tests failed after applying solution.patch (tests.test_feature::test_export_json_error, tests.test_feature::test_export_csv_error)",
+  "checks": {
+    "repo_version": {
+      "ok": true,
+      "hash": "af81a05d885d33adbb595e67534c39c76bfb0b6ec9bce966e96295f24cba0694"
+    },
+    "old_tests": {
+      "ok": true,
+      "passed": 10,
+      "failed": 0,
+      "errors": 0,
+      "returncode": 0,
+      "failed_tests": []
+    },
+    "new_tests_fail_early": {
+      "ok": true,
+      "old_passed": 10,
+      "new_failed": 0,
+      "new_errors": 1
+    },
+    "apply_patch": {
+      "ok": true
+    },
+    "solution_passes": {
+      "ok": false,
+      "passed": 15,
+      "failed": 2,
+      "errors": 0,
+      "returncode": 1,
+      "failed_tests": [
+        "tests.test_feature::test_export_json_error",
+        "tests.test_feature::test_export_csv_error"
+      ]
+    }
+  },
+  "duration_s": 0.774,
+  "timestamp": "2026-12-03T14:26:49.898430+00:00"
+}

@@ -1,0 +1,57 @@
+{
+  "task_id": "task_043",
+  "repo": "todo_cli",
+  "difficulty": "easy",
+  "ok": true,
+  "stage": null,
+  "reason": "All validation checks passed.",
+  "checks": {
+    "repo_version": {
+      "ok": true,
+      "hash": "5510407439088f551310afd75b31f34ffadf9e386c847990f7087bb810fc11b4"
+    },
+    "old_tests": {
+      "ok": true,
+      "passed": 10,
+      "failed": 0,
+      "errors": 0,
+      "returncode": 0,
+      "failed_tests": []
+    },
+    "new_tests_fail_early": {
+      "ok": true,
+      "old_passed": 10,
+      "new_failed": 4,
+      "new_errors": 0
+    },
+    "apply_patch": {
+      "ok": true
+    },
+    "solution_passes": {
+      "ok": true,
+      "passed": 14,
+      "failed": 0,
+      "errors": 0,
+      "returncode": 0,
+      "failed_tests": []
+    },
+    "stability": {
+      "ok": true,
+      "runs": 3,
+      "passed_counts": [
+        14,
+        14,
+        14
+      ]
+    },
+    "required_functions": {
+      "ok": true,
+      "required": [
+        "TaskManager.deduplicate_tasks"
+      ],
+      "missing": []
+    }
+  },
+  "duration_s": 1.639,
+  "timestamp": "2026-12-03T14:37:19.726697+00:00"
+}

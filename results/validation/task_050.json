@@ -1,0 +1,60 @@
+{
+  "task_id": "task_050",
+  "repo": "shop_app",
+  "difficulty": "medium",
+  "ok": true,
+  "stage": null,
+  "reason": "All validation checks passed.",
+  "checks": {
+    "repo_version": {
+      "ok": true,
+      "hash": "b2d6c9e4ff1e102e23d9bbf366b3bfb90a6123e980ea59a423a9b01e0cc69e71"
+    },
+    "old_tests": {
+      "ok": true,
+      "passed": 11,
+      "failed": 0,
+      "errors": 0,
+      "returncode": 0,
+      "failed_tests": []
+    },
+    "new_tests_fail_early": {
+      "ok": true,
+      "old_passed": 11,
+      "new_failed": 5,
+      "new_errors": 0
+    },
+    "apply_patch": {
+      "ok": true
+    },
+    "solution_passes": {
+      "ok": true,
+      "passed": 16,
+      "failed": 0,
+      "errors": 0,
+      "returncode": 0,
+      "failed_tests": []
+    },
+    "stability": {
+      "ok": true,
+      "runs": 3,
+      "passed_counts": [
+        16,
+        16,
+        16
+      ]
+    },
+    "required_functions": {
+      "ok": true,
+      "required": [
+        "ShoppingCart.__init__",
+        "ShoppingCart.set_max_items",
+        "ShoppingCart.get_max_items",
+        "format_receipt"
+      ],
+      "missing": []
+    }
+  },
+  "duration_s": 1.283,
+  "timestamp": "2026-12-03T14:38:35.070739+00:00"
+}

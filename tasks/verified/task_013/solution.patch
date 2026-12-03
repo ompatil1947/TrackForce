@@ -1,0 +1,60 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..41fc272 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
+     status_group.add_argument("--done", action="store_true", help="Show only done tasks")
+     status_group.add_argument("--open", action="store_true", help="Show only open tasks")
+     list_p.add_argument("--priority", choices=VALID_PRIORITIES, default=None)
++    list_p.add_argument("--tag", default=None, help="Filter tasks by tag")
++
++    search_p = subparsers.add_parser("search", help="Search tasks by title query.")
++    search_p.add_argument("query", help="Search query string")
+ 
+     return parser
+ 
+@@ -71,7 +75,10 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+                 done_filter = True
+             elif args.open:
+                 done_filter = False
+-            tasks = mgr.list_tasks(done=done_filter, priority=args.priority)
++            tasks = mgr.list_tasks(done=done_filter, priority=args.priority, tag=args.tag)
++            print(format_tasks(tasks))
++        elif args.command == "search":
++            tasks = mgr.search_tasks(args.query)
+             print(format_tasks(tasks))
+     except TodoError as exc:
+         print(f"Error: {exc}")
+diff --git a/src/manager.py b/src/manager.py
+index 07eea19..523ef48 100644
+--- a/src/manager.py
++++ b/src/manager.py
+@@ -59,8 +59,9 @@ class TaskManager:
+         self,
+         done: Optional[bool] = None,
+         priority: Optional[str] = None,
++        tag: Optional[str] = None,
+     ) -> List[Task]:
+-        """List tasks optionally filtered by completion state and/or priority."""
++        """List tasks optionally filtered by completion state, priority, and/or tag."""
+         if priority is not None and priority not in VALID_PRIORITIES:
+             raise TodoError(
+                 f"Invalid priority filter '{priority}'. Expected one of {VALID_PRIORITIES}."
+@@ -70,8 +71,17 @@ class TaskManager:
+             result = [t for t in result if t.done is done]
+         if priority is not None:
+             result = [t for t in result if t.priority == priority]
++        if tag is not None:
++            result = [t for t in result if tag in t.tags]
+         return result
+ 
++    def search_tasks(self, query: str) -> List[Task]:
++        """Search tasks whose title contains the query string case-insensitively."""
++        if not isinstance(query, str) or not query.strip():
++            raise TodoError("Search query cannot be empty.")
++        q = query.strip().lower()
++        return [t for t in self._tasks.values() if q in t.title.lower()]
++
+     def summary(self) -> Dict[str, int]:
+         """Return counts of total, open, and done tasks."""
+         total = len(self._tasks)

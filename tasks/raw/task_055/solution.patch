@@ -1,0 +1,74 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..7b94bbc 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,16 +1,18 @@
+ """Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+-from src.loader import load_config, load_csv, load_json
++from src.loader import flatten_config, load_config, load_csv, load_json, unflatten_config
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "flatten_config",
+     "load_config",
+     "load_csv",
+     "load_json",
++    "unflatten_config",
+     "validate_record",
+     "validate_records",
+ ]
+diff --git a/src/loader.py b/src/loader.py
+index 8f7cbf9..fcdabf6 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -57,3 +57,45 @@ def load_config(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     if suffix == ".csv":
+         return load_csv(file_path)
+     raise ConfigError(f"Unsupported config format '{suffix}'. Expected .json or .csv.")
++
++
++def flatten_config(config: Dict[str, Any], separator: str = ".") -> Dict[str, Any]:
++    """Recursively flatten a nested configuration dictionary."""
++    if not isinstance(config, dict):
++        raise ConfigError("Configuration to flatten must be a dictionary.")
++
++    flat: Dict[str, Any] = {}
++
++    def _recurse(sub_dict: Dict[str, Any], prefix: str) -> None:
++        for key, value in sub_dict.items():
++            full_key = f"{prefix}{separator}{key}" if prefix else key
++            if isinstance(value, dict):
++                _recurse(value, full_key)
++            else:
++                flat[full_key] = value
++
++    _recurse(config, "")
++    return flat
++
++
++def unflatten_config(flat_config: Dict[str, Any], separator: str = ".") -> Dict[str, Any]:
++    """Rebuild a nested configuration dictionary from a flat dot-notation dictionary."""
++    if not isinstance(flat_config, dict):
++        raise ConfigError("Flat configuration must be a dictionary.")
++
++    nested: Dict[str, Any] = {}
++    for flat_key, value in flat_config.items():
++        parts = flat_key.split(separator)
++        current = nested
++        for i, part in enumerate(parts[:-1]):
++            if part not in current:
++                current[part] = {}
++            if not isinstance(current[part], dict):
++                raise ConfigError(f"Key conflict at '{flat_key}': expected dict but found {type(current[part]).__name__}.")
++            current = current[part]
++        last_part = parts[-1]
++        if last_part in current and isinstance(current[last_part], dict):
++            raise ConfigError(f"Key conflict at '{flat_key}': expected value but found dict.")
++        current[last_part] = value
++
++    return nested

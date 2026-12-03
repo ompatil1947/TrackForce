@@ -1,0 +1,58 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..69dc176 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -81,3 +81,22 @@ class ShoppingCart:
+     def clear(self) -> None:
+         """Remove all items from the cart."""
+         self._items.clear()
++
++    def create_snapshot(self) -> Dict[str, int]:
++        """Return a dictionary mapping SKU to quantity representing current cart state."""
++        return {sku: item.quantity for sku, item in self._items.items()}
++
++    def restore_snapshot(self, snapshot: Dict[str, int]) -> None:
++        """Restore cart state from a SKU-to-quantity dictionary snapshot."""
++        if not isinstance(snapshot, dict):
++            raise CartError("Snapshot must be a dictionary.")
++        new_items: Dict[str, CartItem] = {}
++        for sku, qty in snapshot.items():
++            if isinstance(qty, bool) or not isinstance(qty, int) or qty <= 0:
++                raise CartError("Snapshot quantities must be positive integers.")
++            if sku not in self._items:
++                raise CartError(f"Cannot restore SKU '{sku}': product details missing from current cart context.")
++            item = self._items[sku]
++            # Update quantity on the existing item or clone
++            new_items[sku] = CartItem(product=item.product, quantity=qty)
++        self._items = new_items
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..7e6b005 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import Dict
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -60,3 +61,19 @@ def format_receipt(
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")
+     return "\n".join(lines)
++
++
++def compare_cart_snapshot(cart: ShoppingCart, snapshot: Dict[str, int]) -> Dict[str, int]:
++    """Compare current cart quantities with a given snapshot and return quantity differences."""
++    if not isinstance(snapshot, dict):
++        raise CartError("Snapshot must be a dictionary.")
++    current_snapshot = cart.create_snapshot()
++    all_skus = set(current_snapshot.keys()) | set(snapshot.keys())
++    diffs: Dict[str, int] = {}
++    for sku in all_skus:
++        curr_qty = current_snapshot.get(sku, 0)
++        snap_qty = snapshot.get(sku, 0)
++        if not isinstance(snap_qty, int) or isinstance(snap_qty, bool) or snap_qty < 0:
++            raise CartError("Snapshot quantities must be non-negative integers.")
++        diffs[sku] = curr_qty - snap_qty
++    return diffs

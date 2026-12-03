@@ -1,0 +1,92 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..d764c4b 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -2,7 +2,7 @@
+ 
+ from src.errors import ConfigError, ValidationError
+ from src.loader import load_config, load_csv, load_json
+-from src.validator import FieldRule, validate_record, validate_records
++from src.validator import FieldRule, summarize_config, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+@@ -11,6 +11,7 @@ __all__ = [
+     "load_config",
+     "load_csv",
+     "load_json",
++    "summarize_config",
+     "validate_record",
+     "validate_records",
+ ]
+diff --git a/src/validator.py b/src/validator.py
+index 662c1e8..727b3f5 100644
+--- a/src/validator.py
++++ b/src/validator.py
+@@ -115,3 +115,66 @@ def validate_records(
+ ) -> List[Dict[str, Any]]:
+     """Validate and normalize a sequence of configuration dictionaries."""
+     return [validate_record(rec, schema, allow_extra=allow_extra) for rec in records]
++
++
++def summarize_config(
++    records: Iterable[Dict[str, Any]],
++    schema: Dict[str, FieldRule],
++) -> Dict[str, Any]:
++    """Compute aggregate summary statistics across a sequence of configuration records."""
++    rec_list = list(records)
++    total_records = len(rec_list)
++
++    field_stats: Dict[str, Dict[str, Any]] = {}
++
++    for field_name, rule in schema.items():
++        present_count = 0
++        null_count = 0
++        values: List[Any] = []
++
++        for record in rec_list:
++            if not isinstance(record, dict):
++                raise ValidationError("<record>", "Record must be a dictionary.")
++
++            if field_name not in record:
++                continue
++
++            val = record[field_name]
++            if val is None:
++                null_count += 1
++                continue
++
++            present_count += 1
++            try:
++                coerced = _coerce_value(field_name, val, rule.field_type)
++                values.append(coerced)
++            except ValidationError:
++                # If value cannot be coerced, treat raw value as-is for collection/summary fallback
++                values.append(val)
++
++        unique_vals = sorted(list(set(values)), key=lambda x: (str(type(x)), x))
++
++        min_val = None
++        max_val = None
++        mean_val = None
++
++        if rule.field_type in (int, float) and values:
++            numeric_vals = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
++            if numeric_vals:
++                min_val = min(numeric_vals)
++                max_val = max(numeric_vals)
++                mean_val = sum(numeric_vals) / len(numeric_vals)
++
++        field_stats[field_name] = {
++            "present_count": present_count,
++            "null_count": null_count,
++            "unique_values": unique_vals,
++            "min": min_val,
++            "max": max_val,
++            "mean": mean_val,
++        }
++
++    return {
++        "total_records": total_records,
++        "field_stats": field_stats,
++    }

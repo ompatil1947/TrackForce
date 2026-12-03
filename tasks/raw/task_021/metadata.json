@@ -1,0 +1,14 @@
+{
+  "task_id": "task_021",
+  "repo": "todo_cli",
+  "repo_version": "5510407439088f551310afd75b31f34ffadf9e386c847990f7087bb810fc11b4",
+  "difficulty": "hard",
+  "seed": 1,
+  "generator_model": "gemini-3.5-flash-lite",
+  "required_functions": [
+    "TaskManager.list_tasks",
+    "build_parser",
+    "main"
+  ],
+  "test_file_target": "tests/test_feature.py"
+}

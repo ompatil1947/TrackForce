@@ -1,0 +1,40 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..06eaca4 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -1,6 +1,6 @@
+ """Shopping cart management operations."""
+ 
+-from typing import Dict, List, Optional
++from typing import Callable, Dict, List, Optional
+ 
+ from src.models import CartError, CartItem, Product
+ 
+@@ -66,6 +66,27 @@ class ShoppingCart:
+         """Return a list of all CartItem objects currently in the cart."""
+         return list(self._items.values())
+ 
++    def filter_items(
++        self,
++        predicate: Optional[Callable[[CartItem], bool]] = None,
++        min_price: Optional[float] = None,
++    ) -> List[CartItem]:
++        """Return a filtered list of CartItem objects based on optional predicate or min_price."""
++        if min_price is not None:
++            if isinstance(min_price, bool) or not isinstance(min_price, (int, float)) or min_price < 0:
++                raise CartError("min_price must be a non-negative number.")
++        if predicate is not None and not callable(predicate):
++            raise CartError("predicate must be a callable function.")
++
++        result = []
++        for item in self._items.values():
++            if min_price is not None and item.product.unit_price < min_price:
++                continue
++            if predicate is not None and not predicate(item):
++                continue
++            result.append(item)
++        return result
++
+     def item_count(self) -> int:
+         """Return the total number of individual units across all items."""
+         return sum(item.quantity for item in self._items.values())

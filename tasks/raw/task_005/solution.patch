@@ -1,0 +1,85 @@
+diff --git a/src/__init__.py b/src/__init__.py
+index be885ff..4dd9e4d 100644
+--- a/src/__init__.py
++++ b/src/__init__.py
+@@ -1,13 +1,15 @@
+ """Configuration loader and validator package."""
+ 
+ from src.errors import ConfigError, ValidationError
+-from src.loader import load_config, load_csv, load_json
++from src.loader import export_csv, export_json, load_config, load_csv, load_json
+ from src.validator import FieldRule, validate_record, validate_records
+ 
+ __all__ = [
+     "ConfigError",
+     "FieldRule",
+     "ValidationError",
++    "export_csv",
++    "export_json",
+     "load_config",
+     "load_csv",
+     "load_json",
+diff --git a/src/loader.py b/src/loader.py
+index 8f7cbf9..1326d51 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -1,4 +1,4 @@
+-"""Load configuration records from JSON and CSV files."""
++"""Load and export configuration records from JSON and CSV files."""
+ 
+ import csv
+ import json
+@@ -57,3 +57,53 @@ def load_config(path: PathLike) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+     if suffix == ".csv":
+         return load_csv(file_path)
+     raise ConfigError(f"Unsupported config format '{suffix}'. Expected .json or .csv.")
++
++
++def export_json(
++    data: Union[Dict[str, Any], List[Dict[str, Any]]],
++    path: PathLike,
++    indent: int = 2,
++) -> None:
++    """Serialize configuration data to a JSON file."""
++    file_path = Path(path)
++    try:
++        file_path.parent.mkdir(parents=True, exist_ok=True)
++        serialized = json.dumps(data, indent=indent, ensure_ascii=False)
++        file_path.write_text(serialized + "\n", encoding="utf-8")
++    except (OSError, TypeError, ValueError) as exc:
++        raise ConfigError(f"Failed to export JSON file '{file_path}': {exc}") from exc
++
++
++def export_csv(
++    data: Union[Dict[str, Any], List[Dict[str, Any]]],
++    path: PathLike,
++) -> None:
++    """Serialize configuration data (dict or list of dicts) to a CSV file."""
++    file_path = Path(path)
++    if isinstance(data, dict):
++        rows = [data]
++    elif isinstance(data, list):
++        if not all(isinstance(item, dict) for item in data):
++            raise ConfigError("CSV export requires a dictionary or a list of dictionaries.")
++        rows = data
++    else:
++        raise ConfigError("CSV export requires a dictionary or a list of dictionaries.")
++
++    # Collect all unique headers across records while preserving order
++    headers: List[str] = []
++    seen_headers = set()
++    for row in rows:
++        for key in row.keys():
++            if key not in seen_headers:
++                seen_headers.add(key)
++                headers.append(key)
++
++    try:
++        file_path.parent.mkdir(parents=True, exist_ok=True)
++        with file_path.open("w", encoding="utf-8", newline="") as handle:
++            writer = csv.DictWriter(handle, fieldnames=headers)
++            writer.writeheader()
++            for row in rows:
++                writer.writerow({k: ("" if row.get(k) is None else row.get(k)) for k in headers})
++    except OSError as exc:
++        raise ConfigError(f"Failed to export CSV file '{file_path}': {exc}") from exc

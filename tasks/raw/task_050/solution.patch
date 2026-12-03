@@ -1,0 +1,84 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..a3f3e0a 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -8,14 +8,45 @@ from src.models import CartError, CartItem, Product
+ class ShoppingCart:
+     """In-memory shopping cart keyed by product SKU."""
+ 
+-    def __init__(self) -> None:
++    def __init__(self, max_items: Optional[int] = None) -> None:
+         """Initialize an empty shopping cart."""
++        if max_items is not None:
++            if isinstance(max_items, bool) or not isinstance(max_items, int) or max_items <= 0:
++                raise CartError("max_items must be a positive integer.")
++        self._max_items = max_items
+         self._items: Dict[str, CartItem] = {}
+ 
++    def set_max_items(self, max_items: Optional[int]) -> None:
++        """Set or clear the maximum allowed total unit count in the cart."""
++        if max_items is not None:
++            if isinstance(max_items, bool) or not isinstance(max_items, int) or max_items <= 0:
++                raise CartError("max_items must be a positive integer.")
++            if self.item_count() > max_items:
++                raise CartError(
++                    f"Cannot set max_items to {max_items}; current item count is {self.item_count()}."
++                )
++        self._max_items = max_items
++
++    def get_max_items(self) -> Optional[int]:
++        """Return the maximum allowed total unit count, or None if unset."""
++        return self._max_items
++
+     def add_item(self, product: Product, quantity: int = 1) -> CartItem:
+         """Add a product to the cart or increment its quantity if already present."""
+         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+             raise CartError("Quantity to add must be a positive integer.")
++        
++        projected_count = self.item_count()
++        if product.sku in self._items:
++            projected_count += quantity
++        else:
++            projected_count += quantity
++
++        if self._max_items is not None and projected_count > self._max_items:
++            raise CartError(
++                f"Cannot add {quantity} units of '{product.sku}'; would exceed max item limit of {self._max_items}."
++            )
++
+         if product.sku in self._items:
+             existing = self._items[product.sku]
+             if existing.product.unit_price != product.unit_price:
+@@ -53,10 +84,18 @@ class ShoppingCart:
+             raise CartError(f"SKU '{sku}' is not in the cart.")
+         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 0:
+             raise CartError("Updated quantity must be a non-negative integer.")
++        
++        current_item = self._items[sku]
++        diff = quantity - current_item.quantity
++        if diff > 0 and self._max_items is not None and (self.item_count() + diff) > self._max_items:
++            raise CartError(
++                f"Cannot update quantity to {quantity}; would exceed max item limit of {self._max_items}."
++            )
++
+         if quantity == 0:
+             del self._items[sku]
+         else:
+-            self._items[sku].quantity = quantity
++            current_item.quantity = quantity
+ 
+     def get_item(self, sku: str) -> Optional[CartItem]:
+         """Return the CartItem for a SKU, or None if absent."""
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..7890ff8 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -41,6 +41,8 @@ def format_receipt(
+ ) -> str:
+     """Format a human-readable multiline receipt for the given cart."""
+     lines = ["=== RECEIPT ==="]
++    if cart.get_max_items() is not None:
++        lines.append(f"Item Limit: {cart.item_count()}/{cart.get_max_items()} units")
+     if cart.is_empty():
+         lines.append("(empty cart)")
+     else:

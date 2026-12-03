@@ -1,0 +1,36 @@
+diff --git a/src/pricing.py b/src/pricing.py
+index 40da57c..2e7c4d2 100644
+--- a/src/pricing.py
++++ b/src/pricing.py
+@@ -1,5 +1,6 @@
+ """Pricing, discount, tax, and receipt calculation helpers."""
+ 
++from typing import Any, Dict
+ from src.cart import ShoppingCart
+ from src.models import CartError
+ 
+@@ -60,3 +61,24 @@ def format_receipt(
+         lines.append(f"Tax ({tax_rate * 100:.1f}%): ${tax:.2f}")
+     lines.append(f"Total: ${total:.2f}")
+     return "\n".join(lines)
++
++
++def cart_to_dict(cart: ShoppingCart) -> Dict[str, Any]:
++    """Serialize a ShoppingCart instance into a dictionary structure."""
++    if not isinstance(cart, ShoppingCart):
++        raise CartError("Expected a ShoppingCart instance.")
++    items_list = [
++        {
++            "sku": item.product.sku,
++            "name": item.product.name,
++            "unit_price": item.product.unit_price,
++            "quantity": item.quantity,
++            "line_total": item.line_total,
++        }
++        for item in cart.items()
++    ]
++    return {
++        "items": items_list,
++        "item_count": cart.item_count(),
++        "subtotal": cart.subtotal(),
++    }
