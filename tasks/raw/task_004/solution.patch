@@ -1,0 +1,74 @@
+diff --git a/src/cart.py b/src/cart.py
+index 2ce6845..29c37ea 100644
+--- a/src/cart.py
++++ b/src/cart.py
+@@ -2,7 +2,7 @@
+ 
+ from typing import Dict, List, Optional
+ 
+-from src.models import CartError, CartItem, Product
++from src.models import CartError, CartDiff, CartItem, Product
+ 
+ 
+ class ShoppingCart:
+@@ -81,3 +81,28 @@ class ShoppingCart:
+     def clear(self) -> None:
+         """Remove all items from the cart."""
+         self._items.clear()
++
++    def compare_with(self, other: "ShoppingCart") -> CartDiff:
++        """Compare this cart (base) with another cart (target) and return a CartDiff."""
++        if not isinstance(other, ShoppingCart):
++            raise CartError("Comparison target must be a ShoppingCart instance.")
++        
++        base_skus = set(self._items.keys())
++        target_skus = set(other._items.keys())
++        
++        added = sorted(list(target_skus - base_skus))
++        removed = sorted(list(base_skus - target_skus))
++        common = sorted(list(base_skus & target_skus))
++        
++        quantity_changes: Dict[str, int] = {}
++        for sku in common:
++            diff_qty = other._items[sku].quantity - self._items[sku].quantity
++            if diff_qty != 0:
++                quantity_changes[sku] = diff_qty
++                
++        return CartDiff(
++            added_skus=added,
++            removed_skus=removed,
++            common_skus=common,
++            quantity_changes=quantity_changes,
++        )
+diff --git a/src/models.py b/src/models.py
+index e97b657..c0b869b 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -1,6 +1,7 @@
+ """Data models and exceptions for the shopping cart."""
+ 
+ from dataclasses import dataclass
++from typing import Dict, List
+ 
+ 
+ class CartError(ValueError):
+@@ -39,3 +40,19 @@ class CartItem:
+     def line_total(self) -> float:
+         """Return the rounded subtotal for this line item."""
+         return round(self.product.unit_price * self.quantity, 2)
++
++
++@dataclass(frozen=True)
++class CartDiff:
++    """Represents differences between two shopping carts."""
++
++    added_skus: List[str]
++    removed_skus: List[str]
++    common_skus: List[str]
++    quantity_changes: Dict[str, int]
++
++    def __post_init__(self) -> None:
++        if not isinstance(self.added_skus, list) or not isinstance(self.removed_skus, list) or not isinstance(self.common_skus, list):
++            raise CartError("CartDiff SKU collections must be lists.")
++        if not isinstance(self.quantity_changes, dict):
++            raise CartError("CartDiff quantity_changes must be a dictionary.")

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} &middot; Coding Task Factory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ page_title }}</h1>
+    <p class="page-subtitle">{{ page_subtitle or "This section will be enabled once its module is connected." }}</p>
+  </div>
+  <span class="badge badge-muted">Coming soon</span>
+</div>
+
+<section class="card empty-state">
+  <h2 class="card-title" style="margin-bottom: 0.5rem;">{{ page_title }} — Coming soon</h2>
+  <p class="text-muted" style="max-width: 540px; margin: 0 auto 1.25rem;">
+    {{ description or "This page is a placeholder registered by web/app.py because its blueprint module is not present yet." }}
+  </p>
+  <a class="btn btn-primary" href="/tasks">Browse Generated Tasks</a>
+</section>
+{% endblock %}

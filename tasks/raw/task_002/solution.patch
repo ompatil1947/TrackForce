@@ -1,0 +1,24 @@
+diff --git a/src/cli.py b/src/cli.py
+index a3f46d9..8b7104a 100644
+--- a/src/cli.py
++++ b/src/cli.py
+@@ -25,6 +25,9 @@ def build_parser() -> argparse.ArgumentParser:
+     done_p = subparsers.add_parser("done", help="Mark a task as completed.")
+     done_p.add_argument("task_id", type=int, help="ID of task to mark done")
+ 
++    reopen_p = subparsers.add_parser("reopen", help="Reopen a completed task.")
++    reopen_p.add_argument("task_id", type=int, help="ID of task to reopen")
++
+     delete_p = subparsers.add_parser("delete", help="Delete a task by ID.")
+     delete_p.add_argument("task_id", type=int, help="ID of task to delete")
+ 
+@@ -62,6 +65,9 @@ def main(argv: Optional[List[str]] = None, manager: Optional[TaskManager] = None
+         elif args.command == "done":
+             task = mgr.mark_done(args.task_id)
+             print(f"Completed #{task.id}: {task.title}")
++        elif args.command == "reopen":
++            task = mgr.reopen_task(args.task_id)
++            print(f"Reopened #{task.id}: {task.title}")
+         elif args.command == "delete":
+             task = mgr.delete_task(args.task_id)
+             print(f"Deleted #{task.id}: {task.title}")

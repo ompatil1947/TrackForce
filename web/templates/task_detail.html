@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}{{ task.task_id }} &middot; Tasks &middot; Coding Task Factory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div style="margin-bottom: var(--space-2);">
+      <a href="/tasks" class="text-muted">&larr; Back to Tasks</a>
+    </div>
+    <h1 class="page-title mono">{{ task.task_id }}</h1>
+    <p class="page-subtitle">{{ task.title or "Feature-development task package" }}</p>
+  </div>
+  <div style="display: flex; gap: var(--space-2); align-items: center;">
+    <span class="badge badge-{{ task.difficulty }}">{{ task.difficulty }}</span>
+    <span class="badge badge-{{ task.status }}">{{ task.status }}</span>
+  </div>
+</div>
+
+<div class="stack">
+  <!-- Metadata -->
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Metadata</h2>
+      <span class="mono text-muted">{{ task.test_file_target }}</span>
+    </div>
+    <dl class="meta-list">
+      <div class="meta-item">
+        <dt>Repository</dt>
+        <dd class="mono">{{ task.repo }}</dd>
+      </div>
+      <div class="meta-item">
+        <dt>Repo Version (SHA-256)</dt>
+        <dd class="mono" style="font-size: 0.82rem;">{{ task.repo_version }}</dd>
+      </div>
+      <div class="meta-item">
+        <dt>Seed</dt>
+        <dd class="mono">{{ task.seed }}</dd>
+      </div>
+      <div class="meta-item">
+        <dt>Generator Model</dt>
+        <dd class="mono">{{ task.generator_model }}</dd>
+      </div>
+      <div class="meta-item" style="grid-column: 1 / -1;">
+        <dt>Required Functions</dt>
+        <dd class="mono">
+          {% if task.required_functions %}
+            {{ task.required_functions | join(", ") }}
+          {% else %}
+            &mdash;
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- Validation Result Slot for M2 -->
+  <section class="card" id="validation-slot">
+    <div class="card-header">
+      <h2 class="card-title">Validation result</h2>
+      <span class="badge badge-muted">Awaiting M2 validator</span>
+    </div>
+    <p class="text-muted" style="margin: 0;">
+      No validation report attached yet. Member 2's validation module will populate this slot (<code>#validation-slot</code>).
+    </p>
+  </section>
+
+  <!-- Prompt Specification -->
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Prompt Specification (<span class="mono">prompt.md</span>)</h2>
+    </div>
+    <pre class="prompt-box">{{ prompt_text }}</pre>
+  </section>
+
+  <!-- Feature Tests -->
+  <section class="card code-card">
+    <div class="code-card-header">
+      <h2 class="card-title mono">test_feature.py</h2>
+      <button class="btn btn-secondary btn-sm copy-btn" type="button" data-copy-target="copy-test-src">
+        Copy
+      </button>
+    </div>
+    <textarea class="raw-copy-source" id="copy-test-src" readonly>{{ test_text }}</textarea>
+    <div class="code-scroll">
+      <table class="code-table">
+        <tbody>
+          {% for line in test_lines %}
+          <tr>
+            <td class="line-num">{{ loop.index }}</td>
+            <td class="line-code">{{ line }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Reference Solution Patch -->
+  <section class="card code-card">
+    <div class="code-card-header">
+      <h2 class="card-title mono">solution.patch</h2>
+      <button class="btn btn-secondary btn-sm copy-btn" type="button" data-copy-target="copy-patch-src">
+        Copy
+      </button>
+    </div>
+    <textarea class="raw-copy-source" id="copy-patch-src" readonly>{{ patch_text }}</textarea>
+    <div class="code-scroll">
+      <table class="code-table">
+        <tbody>
+          {% for line in patch_lines %}
+          <tr>
+            <td class="line-num">{{ loop.index }}</td>
+            <td class="line-code">{{ line }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var targetId = btn.getAttribute("data-copy-target");
+      var source = document.getElementById(targetId);
+      if (!source) return;
+      var text = source.value;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          var original = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(function () { btn.textContent = original; }, 1500);
+        });
+      } else {
+        source.style.display = "block";
+        source.select();
+        document.execCommand("copy");
+        source.style.display = "none";
+        var original = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(function () { btn.textContent = original; }, 1500);
+      }
+    });
+  });
+</script>
+{% endblock %}

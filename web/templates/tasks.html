@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Tasks &middot; Coding Task Factory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Generated Tasks</h1>
+    <p class="page-subtitle">Browse raw and verified feature-development task packages across repositories.</p>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom: var(--space-5);">
+  <div class="card stat-card">
+    <div class="stat-label">Total Tasks</div>
+    <div class="stat-value">{{ counts.total }}</div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-label">Verified</div>
+    <div class="stat-value">{{ counts.verified }}</div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-label">Raw</div>
+    <div class="stat-value">{{ counts.raw }}</div>
+  </div>
+  <div class="card stat-card">
+    <div class="stat-label">Showing</div>
+    <div class="stat-value">{{ tasks|length }}</div>
+  </div>
+</div>
+
+<section class="card" style="margin-bottom: var(--space-5);">
+  <form class="filters-bar" method="get" action="/tasks">
+    <div class="filter-field">
+      <label class="filter-label" for="filter-repo">Repo</label>
+      <select class="select" id="filter-repo" name="repo">
+        <option value="">All repos</option>
+        {% for repo_name in repos %}
+        <option value="{{ repo_name }}" {% if filters.repo == repo_name %}selected{% endif %}>{{ repo_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-field">
+      <label class="filter-label" for="filter-difficulty">Difficulty</label>
+      <select class="select" id="filter-difficulty" name="difficulty">
+        <option value="">All difficulties</option>
+        {% for diff in ['easy', 'medium', 'hard'] %}
+        <option value="{{ diff }}" {% if filters.difficulty == diff %}selected{% endif %}>{{ diff }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-field">
+      <label class="filter-label" for="filter-status">Status</label>
+      <select class="select" id="filter-status" name="status">
+        <option value="">All statuses</option>
+        <option value="raw" {% if filters.status == 'raw' %}selected{% endif %}>raw</option>
+        <option value="verified" {% if filters.status == 'verified' %}selected{% endif %}>verified</option>
+      </select>
+    </div>
+
+    <div class="filter-field filter-field-grow">
+      <label class="filter-label" for="filter-q">Search</label>
+      <input
+        class="input"
+        id="filter-q"
+        type="search"
+        name="q"
+        placeholder="Search by task ID, title, or function..."
+        value="{{ filters.q }}"
+      >
+    </div>
+
+    <div style="display: flex; gap: var(--space-2);">
+      <button class="btn btn-primary" type="submit">Filter</button>
+      <a class="btn btn-secondary" href="/tasks">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card" style="padding: 0; overflow: hidden;">
+  {% if tasks %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Task ID</th>
+          <th>Feature</th>
+          <th>Repo</th>
+          <th>Difficulty</th>
+          <th>Seed</th>
+          <th>Status</th>
+          <th>Repo Version</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr>
+          <td class="mono"><a href="/tasks/{{ task.task_id }}">{{ task.task_id }}</a></td>
+          <td>{{ task.title or "—" }}</td>
+          <td class="mono">{{ task.repo }}</td>
+          <td><span class="badge badge-{{ task.difficulty }}">{{ task.difficulty }}</span></td>
+          <td class="mono">{{ task.seed }}</td>
+          <td><span class="badge badge-{{ task.status }}">{{ task.status }}</span></td>
+          <td class="mono text-muted" title="{{ task.repo_version }}">{{ task.repo_version_short }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>No tasks matched the current filters.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
